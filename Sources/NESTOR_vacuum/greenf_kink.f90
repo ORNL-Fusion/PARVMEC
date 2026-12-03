@@ -118,6 +118,7 @@
          PROCEDURE :: image => kink_image
          PROCEDURE :: image_sums => kink_image_sums
          PROCEDURE :: pair => kink_pair
+         PROCEDURE :: weights => kink_weights
          PROCEDURE :: line_values => kink_line_values
       END TYPE
 
@@ -296,40 +297,41 @@
 !>  the peak there as well, which falls as EXP(-n*eta) with the number n of
 !>  nodes while that of the kink falls as h**2.
 !>
-!>  @param[in] s Tangent of the other angle on the line.
-!>  @param[in] g Coefficients a, b and c of Q.
-!>  @param[in] n Number of nodes on the line.
-!>  @param[in] h Step of the angle along the line.
+!>  @param[in] this A @ref greenf_kink::kink_context object.
+!>  @param[in] fam  1 for a line of v and 2 for a line of u.
+!>  @param[in] s    Tangent of the other angle on the line.
+!>  @param[in] n    Number of nodes on the line.
 !>  @returns The weights of the sums of the line for the weights 1 and
 !>           EXP(-i*t): 1 where the line takes the values of its own sums, 0
 !>           where it takes those of the expansion.
 !-------------------------------------------------------------------------------
-      PURE FUNCTION kink_weights(s, g, n, h)
+      PURE FUNCTION kink_weights(this, fam, s, n)
 
       IMPLICIT NONE
 
 !  Declare Arguments
-      REAL(dp), DIMENSION(2)             :: kink_weights
-      REAL(dp), INTENT(IN)               :: s
-      REAL(dp), DIMENSION(3), INTENT(IN) :: g
-      INTEGER, INTENT(IN)                :: n
-      REAL(dp), INTENT(IN)               :: h
+      REAL(dp), DIMENSION(2)           :: kink_weights
+      CLASS (kink_context), INTENT(IN) :: this
+      INTEGER, INTENT(IN)              :: fam
+      REAL(dp), INTENT(IN)             :: s
+      INTEGER, INTENT(IN)              :: n
 
 !  Local Variables
-      REAL(dp)                           :: x
-      REAL(dp)                           :: y
-      REAL(dp)                           :: res
-      REAL(dp)                           :: wk
+      REAL(dp)                         :: x
+      REAL(dp)                         :: y
+      REAL(dp)                         :: res
+      REAL(dp)                         :: wk
 
 !  Start of executable code
-      x = -g(2)*s/(2*g(3))
-      y = ABS(s)*SQRT(4*g(1)*g(3) - g(2)*g(2))/(2*g(3))
-      wk = smooth_step((h*SQRT(x*x + y*y) - width_series)/                     &
+      x = -this%g(2,fam)*s/(2*this%g(3,fam))
+      y = ABS(s)*SQRT(4*this%g(1,fam)*this%g(3,fam) -                          &
+                      this%g(2,fam)*this%g(2,fam))/(2*this%g(3,fam))
+      wk = smooth_step((this%h(fam)*SQRT(x*x + y*y) - width_series)/           &
                        (width_sums - width_series))
       kink_weights = wk
       IF (wk .GT. 0 .AND. x*x + y*y .LT. 4) THEN
          res = n*LOG(((2 + y)*(2 + y) + x*x)/((2 - y)*(2 - y) + x*x))/2        &
-             + 2*LOG(h)
+             + 2*LOG(this%h(fam))
          kink_weights(1) = wk*smooth_step((res - peak_source)/                 &
                                           (peak_sums - peak_source))
          kink_weights(2) = wk*smooth_step((res - peak_source - peak_spread)/   &
@@ -883,8 +885,7 @@
          this%st(:,1) = kink_steps(this%h(1), nvper, .FALSE., gvv_b(ip))
          this%rows = 0.0_dp
          DO i = 1, nu
-            this%wrow(i,:) = kink_weights(tanu(i + this%iuoff),                &
-                                          this%g(:,1), nvper, this%h(1))
+            this%wrow(i,:) = this%weights(1, tanu(i + this%iuoff), nvper)
          END DO
       END IF
 
@@ -897,7 +898,7 @@
 !>  The integrals of the two lines are equal for the weight 1 and conjugate
 !>  for the weight EXP(-i*t).
 !>
-!>  @param[inout] this A @ref greenf_kink::kink_context object.
+!>  @param[inout] this An @ref greenf_kink::kink_context object.
 !>  @param[in]    fam  1 for a line of v and 2 for a line of u.
 !>  @param[in]    d    Number of steps of the line from the source.
 !>  @param[in]    s    Tangent of the other angle on the line.
@@ -972,7 +973,7 @@
 
 !  Start of executable code
       n = SIZE(f1)
-      w = kink_weights(s, this%g(:,fam), n, this%h(fam))
+      w = this%weights(fam, s, n)
       x0 = 0.0_dp
       x1 = 0.0_dp
       IF (w(1) .GT. 0) THEN
