@@ -34,8 +34,8 @@
 !>  derivative in the indices of the lattice. k follows by differentiating in
 !>  a, b and c.
 !>
-!>  @ref kink_setup, @ref kink_grid, @ref kink_image and @ref kink_image_sums
-!>  place the values on the grid of greenf for one source point.
+!>  The procedures bound to @ref kink_context, setup, grid, image and
+!>  image_sums, place the values on the grid of greenf for one source point.
 !*******************************************************************************
       MODULE greenf_kink
       USE stel_kinds, ONLY: dp
@@ -45,10 +45,6 @@
 
       PRIVATE
       PUBLIC :: kink_context
-      PUBLIC :: kink_setup
-      PUBLIC :: kink_grid
-      PUBLIC :: kink_image
-      PUBLIC :: kink_image_sums
 
 !>  Product h*p of the grid step and the modulus p of @ref kink_weights up to
 !>  which a line takes the values of the expansion of its kink.
@@ -115,6 +111,14 @@
          REAL(dp), DIMENSION(:,:,:), ALLOCATABLE    :: m0
 !>  Integrals kept for the weight EXP(-i*t).
          COMPLEX(dp), DIMENSION(:,:,:), ALLOCATABLE :: m1
+      CONTAINS
+         FINAL     :: kink_destructor
+         PROCEDURE :: setup => kink_setup
+         PROCEDURE :: grid => kink_grid
+         PROCEDURE :: image => kink_image
+         PROCEDURE :: image_sums => kink_image_sums
+         PROCEDURE :: pair => kink_pair
+         PROCEDURE :: line_values => kink_line_values
       END TYPE
 
       CONTAINS
@@ -779,65 +783,108 @@
       END FUNCTION
 
 !-------------------------------------------------------------------------------
+!>  @brief Deconstruct a @ref greenf_kink::kink_context object.
+!>
+!>  Deallocates memory and uninitializes a @ref greenf_kink::kink_context
+!>  object.
+!>
+!>  @param[inout] this A @ref greenf_kink::kink_context instance.
+!-------------------------------------------------------------------------------
+      SUBROUTINE kink_destructor(this)
+
+      IMPLICIT NONE
+
+!  Declare Arguments
+      TYPE (kink_context), INTENT(INOUT) :: this
+
+!  Start of executable code
+      IF (ALLOCATED(this%w)) THEN
+         DEALLOCATE(this%w)
+      END IF
+      IF (ALLOCATED(this%rows)) THEN
+         DEALLOCATE(this%rows)
+      END IF
+      IF (ALLOCATED(this%wrow)) THEN
+         DEALLOCATE(this%wrow)
+      END IF
+      IF (ALLOCATED(this%skept)) THEN
+         DEALLOCATE(this%skept)
+      END IF
+      IF (ALLOCATED(this%m0)) THEN
+         DEALLOCATE(this%m0)
+      END IF
+      IF (ALLOCATED(this%m1)) THEN
+         DEALLOCATE(this%m1)
+      END IF
+
+      END SUBROUTINE
+
+!-------------------------------------------------------------------------------
 !>  @brief Set the quantities of the values about the kinks for a source point.
 !>
-!>  @param[in]    ip Index of the source point.
-!>  @param[inout] kc Quantities of the values about the kinks.
+!>  @param[inout] this A @ref greenf_kink::kink_context object.
+!>  @param[in]    ip   Index of the source point.
 !-------------------------------------------------------------------------------
-      SUBROUTINE kink_setup(ip, kc)
+      SUBROUTINE kink_setup(this, ip)
+
       USE vacmod, ONLY: nu, nv, nuv, nvper, alu, alv, pi2, tanu, guu_b,        &
                         guv_b, gvv_b, auu, auv, avv
 
       IMPLICIT NONE
 
 !  Declare Arguments
-      INTEGER, INTENT(IN)                :: ip
-      TYPE (kink_context), INTENT(INOUT) :: kc
+      CLASS (kink_context), INTENT(INOUT) :: this
+      INTEGER, INTENT(IN)                 :: ip
 
 !  Local Variables
-      INTEGER                            :: nmax
-      INTEGER                            :: i
+      INTEGER                             :: nmax
+      INTEGER                             :: i
 
 !  Start of executable code
-      kc%ku0 = (ip - 1)/nv
-      kc%kv0 = MOD(ip - 1, nv)
-      kc%iuoff = nuv - nv*kc%ku0
-      kc%ivoff = nuv + 1 - ip
-      kc%kua = MOD(kc%ku0 + nu/2, nu)*nv
-      kc%kfu = kc%ku0 + nu/2 - 1
-      kc%kfv = kc%kv0 + (nv - 2)/2
+      CALL kink_destructor(this)
+
+      this%ku0 = (ip - 1)/nv
+      this%kv0 = MOD(ip - 1, nv)
+      this%iuoff = nuv - nv*this%ku0
+      this%ivoff = nuv + 1 - ip
+      this%kua = MOD(this%ku0 + nu/2, nu)*nv
+      this%kfu = this%ku0 + nu/2 - 1
+      this%kfv = this%kv0 + (nv - 2)/2
 
 !  A line of v has the coefficients in the order (uu, uv, vv) and a line of u
 !  in the order (vv, uv, uu)
-      kc%g(:,1) = (/ guu_b(ip), guv_b(ip), gvv_b(ip) /)
-      kc%p(:,1) = (/ auu(ip), auv(ip), avv(ip) /)
-      kc%g(:,2) = kc%g(3:1:-1,1)
-      kc%p(:,2) = kc%p(3:1:-1,1)
+      this%g(:,1) = (/ guu_b(ip), guv_b(ip), gvv_b(ip) /)
+      this%p(:,1) = (/ auu(ip), auv(ip), avv(ip) /)
+      this%g(:,2) = this%g(3:1:-1,1)
+      this%p(:,2) = this%p(3:1:-1,1)
 
       nmax = MAX(nu, nv, nvper)
-      ALLOCATE (kc%w(0:nmax - 1,2), kc%rows(nu,2), kc%wrow(nu,2),              &
-                kc%skept(0:nmax/2,2), kc%m0(2,0:nmax/2,2),                     &
-                kc%m1(2,0:nmax/2,2))
-      kc%skept = 0.0_dp
+      ALLOCATE(this%w(0:nmax - 1,2))
+      ALLOCATE(this%rows(nu,2))
+      ALLOCATE(this%wrow(nu,2))
+      ALLOCATE(this%skept(0:nmax/2,2))
+      ALLOCATE(this%m0(2,0:nmax/2,2))
+      ALLOCATE(this%m1(2,0:nmax/2,2))
+      this%skept = 0.0_dp
 
-      kc%h(2) = alu
-      kc%mid(2) = .FALSE.
-      kc%st(:,2) = kink_steps(alu, nu, .FALSE., guu_b(ip))
-      kc%w(0:nu - 1,2) = phase_table(nu, alu, kc%ku0)
+      this%h(2) = alu
+      this%mid(2) = .FALSE.
+      this%st(:,2) = kink_steps(alu, nu, .FALSE., guu_b(ip))
+      this%w(0:nu - 1,2) = phase_table(nu, alu, this%ku0)
       IF (nv .GT. 1) THEN
-         kc%h(1) = alv
-         kc%mid(1) = MOD(nv, 2) .EQ. 1
-         kc%st(:,1) = kink_steps(alv, nv, kc%mid(1), gvv_b(ip))
-         kc%w(0:nv - 1,1) = phase_table(nv, alv, kc%kv0)
+         this%h(1) = alv
+         this%mid(1) = MOD(nv, 2) .EQ. 1
+         this%st(:,1) = kink_steps(alv, nv, this%mid(1), gvv_b(ip))
+         this%w(0:nv - 1,1) = phase_table(nv, alv, this%kv0)
       ELSE
 !  The lines of v are the sums over the images, which take the weight 1 alone
-         kc%h(1) = pi2/nvper
-         kc%mid(1) = .FALSE.
-         kc%st(:,1) = kink_steps(kc%h(1), nvper, .FALSE., gvv_b(ip))
-         kc%rows = 0.0_dp
+         this%h(1) = pi2/nvper
+         this%mid(1) = .FALSE.
+         this%st(:,1) = kink_steps(this%h(1), nvper, .FALSE., gvv_b(ip))
+         this%rows = 0.0_dp
          DO i = 1, nu
-            kc%wrow(i,:) = kink_weights(tanu(i + kc%iuoff), kc%g(:,1), nvper,  &
-                                        kc%h(1))
+            this%wrow(i,:) = kink_weights(tanu(i + this%iuoff),                &
+                                          this%g(:,1), nvper, this%h(1))
          END DO
       END IF
 
@@ -850,19 +897,19 @@
 !>  The integrals of the two lines are equal for the weight 1 and conjugate
 !>  for the weight EXP(-i*t).
 !>
-!>  @param[inout] kc  Quantities of the values about the kinks.
-!>  @param[in]    fam 1 for a line of v and 2 for a line of u.
-!>  @param[in]    d   Number of steps of the line from the source.
-!>  @param[in]    s   Tangent of the other angle on the line.
-!>  @param[out]   m0  Integrals of ga1 and of ga1*ga2 along the line.
-!>  @param[out]   m1  Integrals of ga1 and of ga1*ga2 times EXP(-i*t).
+!>  @param[inout] this A @ref greenf_kink::kink_context object.
+!>  @param[in]    fam  1 for a line of v and 2 for a line of u.
+!>  @param[in]    d    Number of steps of the line from the source.
+!>  @param[in]    s    Tangent of the other angle on the line.
+!>  @param[out]   m0   Integrals of ga1 and of ga1*ga2 along the line.
+!>  @param[out]   m1   Integrals of ga1 and of ga1*ga2 times EXP(-i*t).
 !-------------------------------------------------------------------------------
-      PURE SUBROUTINE kink_pair(kc, fam, d, s, m0, m1)
+      PURE SUBROUTINE kink_pair(this, fam, d, s, m0, m1)
 
       IMPLICIT NONE
 
 !  Declare Arguments
-      TYPE (kink_context), INTENT(INOUT)     :: kc
+      CLASS (kink_context), INTENT(INOUT)    :: this
       INTEGER, INTENT(IN)                    :: fam
       INTEGER, INTENT(IN)                    :: d
       REAL(dp), INTENT(IN)                   :: s
@@ -870,17 +917,17 @@
       COMPLEX(dp), DIMENSION(2), INTENT(OUT) :: m1
 
 !  Start of executable code
-      IF (kc%skept(d,fam) .EQ. 0) THEN
-         CALL kink_moments(s, kc%g(:,fam), kc%p(:,fam), kc%m0(:,d,fam),        &
-                           kc%m1(:,d,fam))
-         kc%skept(d,fam) = s
+      IF (this%skept(d,fam) .EQ. 0) THEN
+         CALL kink_moments(s, this%g(:,fam), this%p(:,fam),                    &
+                           this%m0(:,d,fam), this%m1(:,d,fam))
+         this%skept(d,fam) = s
       END IF
 
-      m0 = kc%m0(:,d,fam)
-      IF (s*kc%skept(d,fam) .GT. 0) THEN
-         m1 = kc%m1(:,d,fam)
+      m0 = this%m0(:,d,fam)
+      IF (s*this%skept(d,fam) .GT. 0) THEN
+         m1 = this%m1(:,d,fam)
       ELSE
-         m1 = CONJG(kc%m1(:,d,fam))
+         m1 = CONJG(this%m1(:,d,fam))
       END IF
 
       END SUBROUTINE
@@ -889,21 +936,21 @@
 !>  @brief Values of the approximations on the nodes about the kink of a line
 !>  of the grid.
 !>
-!>  @param[inout] kc  Quantities of the values about the kinks.
-!>  @param[in]    fam 1 for a line of v and 2 for a line of u.
-!>  @param[in]    d   Number of steps of the line from the source.
-!>  @param[in]    s   Tangent of the other angle on the line.
-!>  @param[in]    f1  ga1 on the nodes of the line.
-!>  @param[in]    f2  Ratio of ga1*ga2 to ga1 on the nodes of the line.
-!>  @param[out]   v   Values of ga1 and of ga1*ga2 for the nodes about the
-!>                    kink, in the order of the angle.
+!>  @param[inout] this A @ref greenf_kink::kink_context object.
+!>  @param[in]    fam  1 for a line of v and 2 for a line of u.
+!>  @param[in]    d    Number of steps of the line from the source.
+!>  @param[in]    s    Tangent of the other angle on the line.
+!>  @param[in]    f1   ga1 on the nodes of the line.
+!>  @param[in]    f2   Ratio of ga1*ga2 to ga1 on the nodes of the line.
+!>  @param[out]   v    Values of ga1 and of ga1*ga2 for the nodes about the
+!>                     kink, in the order of the angle.
 !-------------------------------------------------------------------------------
-      PURE SUBROUTINE line_values(kc, fam, d, s, f1, f2, v)
+      PURE SUBROUTINE kink_line_values(this, fam, d, s, f1, f2, v)
 
       IMPLICIT NONE
 
 !  Declare Arguments
-      TYPE (kink_context), INTENT(INOUT)     :: kc
+      CLASS (kink_context), INTENT(INOUT)    :: this
       INTEGER, INTENT(IN)                    :: fam
       INTEGER, INTENT(IN)                    :: d
       REAL(dp), INTENT(IN)                   :: s
@@ -925,7 +972,7 @@
 
 !  Start of executable code
       n = SIZE(f1)
-      w = kink_weights(s, kc%g(:,fam), n, kc%h(fam))
+      w = kink_weights(s, this%g(:,fam), n, this%h(fam))
       x0 = 0.0_dp
       x1 = 0.0_dp
       IF (w(1) .GT. 0) THEN
@@ -935,16 +982,16 @@
             fk = f1(k)*f2(k)
             s0(1) = s0(1) + f1(k)
             s0(2) = s0(2) + fk
-            s1(1) = s1(1) + f1(k)*kc%w(k - 1,fam)
-            s1(2) = s1(2) + fk*kc%w(k - 1,fam)
+            s1(1) = s1(1) + f1(k)*this%w(k - 1,fam)
+            s1(2) = s1(2) + fk*this%w(k - 1,fam)
          END DO
-         CALL kink_pair(kc, fam, d, s, m0, m1)
-         x0 = kc%h(fam)*s0 - m0
-         x1 = kc%h(fam)*s1 - m1
+         CALL this%pair(fam, d, s, m0, m1)
+         x0 = this%h(fam)*s0 - m0
+         x1 = this%h(fam)*s1 - m1
       END IF
 
-      v = kink_line(s, kc%g(:,fam), kc%p(:,fam), kc%h(fam), kc%mid(fam),       &
-                    kc%st(:,fam), w, x0, x1)
+      v = kink_line(s, this%g(:,fam), this%p(:,fam), this%h(fam),              &
+                    this%mid(fam), this%st(:,fam), w, x0, x1)
 
       END SUBROUTINE
 
@@ -955,22 +1002,23 @@
 !>  values of @ref kink_line, and the node where the kinks cross takes that of
 !>  @ref kink_corner.
 !>
+!>  @param[inout] this   A @ref greenf_kink::kink_context object.
 !>  @param[in]    ga1    First analytic approximation on the grid.
 !>  @param[in]    ga2    Ratio of the second analytic approximation to the
 !>                       first.
-!>  @param[inout] kc     Quantities of the values about the kinks.
 !>  @param[inout] delgr  Difference of the Green's function and ga1.
 !>  @param[inout] delgrp Difference of its normal derivative and ga1*ga2.
 !-------------------------------------------------------------------------------
-      SUBROUTINE kink_grid(ga1, ga2, kc, delgr, delgrp)
+      SUBROUTINE kink_grid(this, ga1, ga2, delgr, delgrp)
+
       USE vacmod, ONLY: nu, nv, nuv, tanu, tanv
 
       IMPLICIT NONE
 
 !  Declare Arguments
+      CLASS (kink_context), INTENT(INOUT)   :: this
       REAL(dp), DIMENSION(:), INTENT(IN)    :: ga1
       REAL(dp), DIMENSION(:), INTENT(IN)    :: ga2
-      TYPE (kink_context), INTENT(INOUT)    :: kc
       REAL(dp), DIMENSION(:), INTENT(INOUT) :: delgr
       REAL(dp), DIMENSION(:), INTENT(INOUT) :: delgrp
 
@@ -988,14 +1036,14 @@
 !  Lines of v, but that on the kink of u
       DO ku = 0, nu - 1
          i0 = ku*nv
-         IF (i0 .EQ. kc%kua) THEN
+         IF (i0 .EQ. this%kua) THEN
             CYCLE
          END IF
-         d = MOD(ku - kc%ku0 + nu, nu)
-         CALL line_values(kc, 1, MIN(d, nu - d), tanu(i0 + 1 + kc%iuoff),      &
-                          ga1(i0 + 1:i0 + nv), ga2(i0 + 1:i0 + nv), v)
+         d = MOD(ku - this%ku0 + nu, nu)
+         CALL this%line_values(1, MIN(d, nu - d), tanu(i0 + 1 + this%iuoff),   &
+                              ga1(i0 + 1:i0 + nv), ga2(i0 + 1:i0 + nv), v)
          DO k = 1, 4
-            i = i0 + 1 + MOD(kc%kfv + k - 1, nv)
+            i = i0 + 1 + MOD(this%kfv + k - 1, nv)
             delgr(i) = delgr(i) - v(k,1)
             delgrp(i) = delgrp(i) - v(k,2)
          END DO
@@ -1003,29 +1051,30 @@
 
 !  Lines of u, but that on the kink of v
       DO kv = 1, nv
-         IF (.NOT.kc%mid(1) .AND. kv .EQ. 1 + MOD(kc%kfv + 1, nv)) THEN
+         IF (.NOT.this%mid(1) .AND. kv .EQ. 1 + MOD(this%kfv + 1, nv)) THEN
             CYCLE
          END IF
-         d = MOD(kv - 1 - kc%kv0 + nv, nv)
-         CALL line_values(kc, 2, MIN(d, nv - d), tanv(kv + kc%ivoff),          &
-                          ga1(kv:nuv:nv), ga2(kv:nuv:nv), v)
+         d = MOD(kv - 1 - this%kv0 + nv, nv)
+         CALL this%line_values(2, MIN(d, nv - d), tanv(kv + this%ivoff),       &
+                              ga1(kv:nuv:nv), ga2(kv:nuv:nv), v)
          DO k = 1, 3
-            i = MOD(kc%kfu + k - 1, nu)*nv + kv
+            i = MOD(this%kfu + k - 1, nu)*nv + kv
             delgr(i) = delgr(i) - v(k,1)
             delgrp(i) = delgrp(i) - v(k,2)
          END DO
       END DO
 
 !  Crossing of the kinks
-      c = kink_corner(kc%g(:,1), kc%p(:,1), kc%h(2), kc%h(1), kc%mid(1))
-      IF (kc%mid(1)) THEN
+      c = kink_corner(this%g(:,1), this%p(:,1), this%h(2), this%h(1),          &
+                      this%mid(1))
+      IF (this%mid(1)) THEN
          DO k = 1, 2
-            i = kc%kua + 1 + MOD(kc%kfv + k, nv)
+            i = this%kua + 1 + MOD(this%kfv + k, nv)
             delgr(i) = delgr(i) - c(1)/2
             delgrp(i) = delgrp(i) - c(2)/2
          END DO
       ELSE
-         i = kc%kua + 1 + MOD(kc%kfv + 1, nv)
+         i = this%kua + 1 + MOD(this%kfv + 1, nv)
          delgr(i) = delgr(i) - c(1)
          delgrp(i) = delgrp(i) - c(2)
       END IF
@@ -1039,24 +1088,25 @@
 !>  image lies on the kink of v, and the sums over the images of the lines of
 !>  v that use them take the terms of the image.
 !>
+!>  @param[inout] this   A @ref greenf_kink::kink_context object.
 !>  @param[in]    kp     Index of the image.
 !>  @param[in]    ga1    First analytic approximation on the image.
 !>  @param[in]    ga2    Ratio of the second analytic approximation to the
 !>                       first.
-!>  @param[inout] kc     Quantities of the values about the kinks.
 !>  @param[inout] delgr  Difference of the Green's function and ga1.
 !>  @param[inout] delgrp Difference of its normal derivative and ga1*ga2.
 !-------------------------------------------------------------------------------
-      SUBROUTINE kink_image(kp, ga1, ga2, kc, delgr, delgrp)
+      SUBROUTINE kink_image(this, kp, ga1, ga2, delgr, delgrp)
+
       USE vacmod, ONLY: nu, nvper, tanv
 
       IMPLICIT NONE
 
 !  Declare Arguments
+      CLASS (kink_context), INTENT(INOUT)   :: this
       INTEGER, INTENT(IN)                   :: kp
       REAL(dp), DIMENSION(:), INTENT(IN)    :: ga1
       REAL(dp), DIMENSION(:), INTENT(IN)    :: ga2
-      TYPE (kink_context), INTENT(INOUT)    :: kc
       REAL(dp), DIMENSION(:), INTENT(INOUT) :: delgr
       REAL(dp), DIMENSION(:), INTENT(INOUT) :: delgrp
 
@@ -1068,16 +1118,17 @@
 !  Start of executable code
       IF (2*(kp - 1) .NE. nvper) THEN
          DO i = 1, nu
-            IF (kc%wrow(i,1) .GT. 0) THEN
-               kc%rows(i,1) = kc%rows(i,1) + ga1(i)
-               kc%rows(i,2) = kc%rows(i,2) + ga1(i)*ga2(i)
+            IF (this%wrow(i,1) .GT. 0) THEN
+               this%rows(i,1) = this%rows(i,1) + ga1(i)
+               this%rows(i,2) = this%rows(i,2) + ga1(i)*ga2(i)
             END IF
          END DO
 
-         CALL line_values(kc, 2, MIN(kp - 1, nvper - kp + 1),                  &
-                          tanv(1 + kc%ivoff + 2*nu*(kp - 1)), ga1, ga2, v)
+         CALL this%line_values(2, MIN(kp - 1, nvper - kp + 1),                 &
+                              tanv(1 + this%ivoff + 2*nu*(kp - 1)), ga1, ga2,  &
+                              v)
          DO k = 1, 3
-            i = 1 + MOD(kc%kfu + k - 1, nu)
+            i = 1 + MOD(this%kfu + k - 1, nu)
             delgr(i) = delgr(i) - v(k,1)
             delgrp(i) = delgrp(i) - v(k,2)
          END DO
@@ -1092,17 +1143,18 @@
 !>  vary, so each node of u takes the sum of the values of @ref kink_line, and
 !>  the node on the kink of u takes the value of @ref kink_corner.
 !>
-!>  @param[inout] kc     Quantities of the values about the kinks.
+!>  @param[inout] this   A @ref greenf_kink::kink_context object.
 !>  @param[inout] delgr  Difference of the Green's function and ga1.
 !>  @param[inout] delgrp Difference of its normal derivative and ga1*ga2.
 !-------------------------------------------------------------------------------
-      SUBROUTINE kink_image_sums(kc, delgr, delgrp)
+      SUBROUTINE kink_image_sums(this, delgr, delgrp)
+
       USE vacmod, ONLY: nu, tanu
 
       IMPLICIT NONE
 
 !  Declare Arguments
-      TYPE (kink_context), INTENT(INOUT)    :: kc
+      CLASS (kink_context), INTENT(INOUT)   :: this
       REAL(dp), DIMENSION(:), INTENT(INOUT) :: delgr
       REAL(dp), DIMENSION(:), INTENT(INOUT) :: delgrp
 
@@ -1120,25 +1172,25 @@
 !  Start of executable code
       x1 = 0.0_dp
       DO i = 1, nu
-         IF (i .EQ. kc%kua + 1) THEN
+         IF (i .EQ. this%kua + 1) THEN
             CYCLE
          END IF
-         s = tanu(i + kc%iuoff)
+         s = tanu(i + this%iuoff)
          x0 = 0.0_dp
-         IF (kc%wrow(i,1) .GT. 0) THEN
-            d = MOD(i - 1 - kc%ku0 + nu, nu)
-            CALL kink_pair(kc, 1, MIN(d, nu - d), s, m0, m1)
-            x0 = kc%h(1)*kc%rows(i,:) - m0
+         IF (this%wrow(i,1) .GT. 0) THEN
+            d = MOD(i - 1 - this%ku0 + nu, nu)
+            CALL this%pair(1, MIN(d, nu - d), s, m0, m1)
+            x0 = this%h(1)*this%rows(i,:) - m0
          END IF
-         v = kink_line(s, kc%g(:,1), kc%p(:,1), kc%h(1), .FALSE., kc%st(:,1),  &
-                       kc%wrow(i,:), x0, x1)
+         v = kink_line(s, this%g(:,1), this%p(:,1), this%h(1), .FALSE.,        &
+                       this%st(:,1), this%wrow(i,:), x0, x1)
          delgr(i) = delgr(i) - SUM(v(:,1))
          delgrp(i) = delgrp(i) - SUM(v(:,2))
       END DO
 
-      c = kink_corner(kc%g(:,1), kc%p(:,1), kc%h(2), kc%h(1), .FALSE.)
-      delgr(kc%kua + 1) = delgr(kc%kua + 1) - c(1)
-      delgrp(kc%kua + 1) = delgrp(kc%kua + 1) - c(2)
+      c = kink_corner(this%g(:,1), this%p(:,1), this%h(2), this%h(1), .FALSE.)
+      delgr(this%kua + 1) = delgr(this%kua + 1) - c(1)
+      delgrp(this%kua + 1) = delgrp(this%kua + 1) - c(2)
 
       END SUBROUTINE
 

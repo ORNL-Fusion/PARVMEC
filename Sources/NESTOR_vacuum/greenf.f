@@ -34,8 +34,7 @@
       USE vparams, ONLY: one
       USE parallel_include_module
       USE timer_sub
-      USE greenf_kink, ONLY: kink_context, kink_setup, kink_grid,
-     &                       kink_image, kink_image_sums
+      USE greenf_kink, ONLY: kink_context
       USE greenf_singular, ONLY: singular_defects
 
       IMPLICIT NONE
@@ -166,7 +165,7 @@
 !  ga1*ga2 times 1, COS and SIN of the angle equal to the integrals, and the
 !  node where the kinks cross takes what the sum over the grid still misses.
 !  For nv = 1 the lines of v are the sums over the images.
-      CALL kink_setup(ip, kink)
+      CALL kink%setup(ip)
       hv = alv
       IF (nv .eq. 1) THEN
          hv = pi2/nvper
@@ -213,11 +212,11 @@
 
 !  Values of the nodes about the kinks
             IF (nv .gt. 1) THEN
-               CALL kink_grid(ga1, ga2, kink, delgr, delgrp)
+               CALL kink%grid(ga1, ga2, delgr, delgrp)
             ELSE
-               CALL kink_image(kp, ga1, ga2, kink, delgr, delgrp)
+               CALL kink%image(kp, ga1, ga2, delgr, delgrp)
                IF (kp .eq. nvper) THEN
-                  CALL kink_image_sums(kink, delgr, delgrp)
+                  CALL kink%image_sums(delgr, delgrp)
                   delgrp = delgrp/nvper
                   delgr = delgr/nvper
                END IF
