@@ -123,6 +123,7 @@
          PROCEDURE :: grid => kink_grid
          PROCEDURE :: image => kink_image
          PROCEDURE :: image_sums => kink_image_sums
+         PROCEDURE :: keep => kink_keep
          PROCEDURE :: pair => kink_pair
          PROCEDURE :: weights => kink_weights
          PROCEDURE :: corner => kink_corner
@@ -906,25 +907,60 @@
       END SUBROUTINE
 
 !-------------------------------------------------------------------------------
-!>  @brief Integrals of the approximations along a line of the grid, kept for
-!>  the line at the opposite step from the source.
+!>  @brief Keep the integrals of a line of the grid that takes its own sums,
+!>  for it and the line at the opposite step from the source.
 !>
-!>  The integrals of the two lines are equal for the weight 1 and conjugate
-!>  for the weight EXP(-i*t).
+!>  The integrals are kept from the first of the two lines.
 !>
-!>  @param[in,out] this An @ref kink_context object.
+!>  @param[in,out] this A @ref kink_context object.
 !>  @param[in]     uv   @ref v for a line of v and @ref u for a line of u.
 !>  @param[in]     d    Number of steps of the line from the source.
 !>  @param[in]     s    Tangent of the other angle on the line.
-!>  @param[out]    m0   Integrals of ga1 and of ga1*ga2 along the line.
-!>  @param[out]    m1   Integrals of ga1 and of ga1*ga2 times EXP(-i*t).
+!>  @param[in]     n    Number of nodes on the line.
+!-------------------------------------------------------------------------------
+      PURE SUBROUTINE kink_keep(this, uv, d, s, n)
+
+      IMPLICIT NONE
+
+!  Declare Arguments
+      CLASS (kink_context), INTENT(INOUT) :: this
+      INTEGER, INTENT(IN)                 :: uv
+      INTEGER, INTENT(IN)                 :: d
+      REAL(dp), INTENT(IN)                :: s
+      INTEGER, INTENT(IN)                 :: n
+
+!  Local Variables
+      REAL(dp), DIMENSION(2)              :: w
+
+!  Start of executable code
+      w = this%weights(s, n, uv)
+      IF (w(1) .GT. 0 .AND. this%skept(d,uv) .EQ. 0) THEN
+         CALL this%moments(s, uv, d)
+         this%skept(d,uv) = s
+      END IF
+
+      END SUBROUTINE
+
+!-------------------------------------------------------------------------------
+!>  @brief Integrals of the approximations along a line of the grid, from
+!>  those kept by @ref kink_keep.
+!>
+!>  The integrals of the line at the opposite step from the source are equal
+!>  for the weight 1 and conjugate for the weight EXP(-i*t).
+!>
+!>  @param[in]  this A @ref kink_context object.
+!>  @param[in]  uv   @ref v for a line of v and @ref u for a line of u.
+!>  @param[in]  d    Number of steps of the line from the source.
+!>  @param[in]  s    Tangent of the other angle on the line.
+!>  @param[out] m0   Integrals of ga1 and of ga1*ga2 along the line.
+!>  @param[out] m1   Integrals of ga1 and of ga1*ga2 times EXP(-i*t).
 !-------------------------------------------------------------------------------
       PURE SUBROUTINE kink_pair(this, uv, d, s, m0, m1)
 
       IMPLICIT NONE
 
 !  Declare Arguments
-      CLASS (kink_context), INTENT(INOUT)    :: this
+      CLASS (kink_context), INTENT(IN)       :: this
       INTEGER, INTENT(IN)                    :: uv
       INTEGER, INTENT(IN)                    :: d
       REAL(dp), INTENT(IN)                   :: s
@@ -932,11 +968,6 @@
       COMPLEX(dp), DIMENSION(2), INTENT(OUT) :: m1
 
 !  Start of executable code
-      IF (this%skept(d,uv) .EQ. 0) THEN
-         CALL this%moments(s, uv, d)
-         this%skept(d,uv) = s
-      END IF
-
       m0 = this%m0(:,d,uv)
       IF (s*this%skept(d,uv) .GT. 0) THEN
          m1 = this%m1(:,d,uv)
@@ -950,42 +981,41 @@
 !>  @brief Values of the approximations on the nodes about the kink of a line
 !>  of the grid.
 !>
-!>  The integrals of the line are kept in the context for the line at the
-!>  opposite step from the source.
+!>  The integrals of the line are those kept by @ref kink_keep.
 !>
-!>  @param[in,out] this   A @ref kink_context object.
-!>  @param[in]     uv     @ref v for a line of v and @ref u for a line of u.
-!>  @param[in]     d      Number of steps of the line from the source.
-!>  @param[in]     s      Tangent of the other angle on the line.
-!>  @param[in]     f1     ga1 on the nodes of the line.
-!>  @param[in]     f2     Ratio of ga1*ga2 to ga1 on the nodes of the line.
-!>  @param[out]    values The values of ga1 and of ga1*ga2 for the nodes about
-!>                        the kink, in the order of the angle.
+!>  @param[in] this A @ref kink_context object.
+!>  @param[in] uv   @ref v for a line of v and @ref u for a line of u.
+!>  @param[in] d    Number of steps of the line from the source.
+!>  @param[in] s    Tangent of the other angle on the line.
+!>  @param[in] f1   ga1 on the nodes of the line.
+!>  @param[in] f2   Ratio of ga1*ga2 to ga1 on the nodes of the line.
+!>  @returns The values of ga1 and of ga1*ga2 for the nodes about the kink, in
+!>           the order of the angle.
 !-------------------------------------------------------------------------------
-      PURE SUBROUTINE kink_line_values(this, uv, d, s, f1, f2, values)
+      PURE FUNCTION kink_line_values(this, uv, d, s, f1, f2)
 
       IMPLICIT NONE
 
 !  Declare Arguments
-      CLASS (kink_context), INTENT(INOUT)   :: this
-      INTEGER, INTENT(IN)                   :: uv
-      INTEGER, INTENT(IN)                   :: d
-      REAL(dp), INTENT(IN)                  :: s
-      REAL(dp), DIMENSION(:), INTENT(IN)    :: f1
-      REAL(dp), DIMENSION(:), INTENT(IN)    :: f2
-      REAL(dp), DIMENSION(4,2), INTENT(OUT) :: values
+      REAL(dp), DIMENSION(4,2)           :: kink_line_values
+      CLASS (kink_context), INTENT(IN)   :: this
+      INTEGER, INTENT(IN)                :: uv
+      INTEGER, INTENT(IN)                :: d
+      REAL(dp), INTENT(IN)               :: s
+      REAL(dp), DIMENSION(:), INTENT(IN) :: f1
+      REAL(dp), DIMENSION(:), INTENT(IN) :: f2
 
 !  Local Variables
-      REAL(dp), DIMENSION(2)                :: w
-      REAL(dp), DIMENSION(2)                :: s0
-      REAL(dp), DIMENSION(2)                :: m0
-      REAL(dp), DIMENSION(2)                :: x0
-      COMPLEX(dp), DIMENSION(2)             :: s1
-      COMPLEX(dp), DIMENSION(2)             :: m1
-      COMPLEX(dp), DIMENSION(2)             :: x1
-      REAL(dp)                              :: fk
-      INTEGER                               :: n
-      INTEGER                               :: k
+      REAL(dp), DIMENSION(2)             :: w
+      REAL(dp), DIMENSION(2)             :: s0
+      REAL(dp), DIMENSION(2)             :: m0
+      REAL(dp), DIMENSION(2)             :: x0
+      COMPLEX(dp), DIMENSION(2)          :: s1
+      COMPLEX(dp), DIMENSION(2)          :: m1
+      COMPLEX(dp), DIMENSION(2)          :: x1
+      REAL(dp)                           :: fk
+      INTEGER                            :: n
+      INTEGER                            :: k
 
 !  Start of executable code
       n = SIZE(f1)
@@ -1007,9 +1037,9 @@
          x1 = this%h(uv)*s1 - m1
       END IF
 
-      values = this%line(s, w, x0, x1, uv)
+      kink_line_values = this%line(s, w, x0, x1, uv)
 
-      END SUBROUTINE
+      END FUNCTION
 
 !-------------------------------------------------------------------------------
 !>  @brief Values about the kinks on the grid of one field period.
@@ -1041,6 +1071,7 @@
 !  Local Variables
       REAL(dp), DIMENSION(4,2)              :: value
       REAL(dp), DIMENSION(2)                :: c
+      REAL(dp)                              :: s
       INTEGER                               :: ku
       INTEGER                               :: kv
       INTEGER                               :: i0
@@ -1056,9 +1087,11 @@
             CYCLE
          END IF
          d = MOD(ku - this%ku0 + nu, nu)
-         CALL this%line_values(v, MIN(d, nu - d), tanu(i0 + 1 + this%iuoff),   &
-                               ga1(i0 + 1:i0 + nv), ga2(i0 + 1:i0 + nv),       &
-                               value)
+         d = MIN(d, nu - d)
+         s = tanu(i0 + 1 + this%iuoff)
+         CALL this%keep(v, d, s, nv)
+         value = this%line_values(v, d, s, ga1(i0 + 1:i0 + nv),                &
+                                  ga2(i0 + 1:i0 + nv))
          DO k = 1, 4
             i = i0 + 1 + MOD(this%kfv + k - 1, nv)
             delgr(i) = delgr(i) - value(k,1)
@@ -1072,8 +1105,10 @@
             CYCLE
          END IF
          d = MOD(kv - 1 - this%kv0 + nv, nv)
-         CALL this%line_values(u, MIN(d, nv - d), tanv(kv + this%ivoff),       &
-                               ga1(kv:nuv:nv), ga2(kv:nuv:nv), value)
+         d = MIN(d, nv - d)
+         s = tanv(kv + this%ivoff)
+         CALL this%keep(u, d, s, nu)
+         value = this%line_values(u, d, s, ga1(kv:nuv:nv), ga2(kv:nuv:nv))
          DO k = 1, 3
             i = MOD(this%kfu + k - 1, nu)*nv + kv
             delgr(i) = delgr(i) - value(k,1)
@@ -1128,8 +1163,10 @@
 
 !  Local Variables
       REAL(dp), DIMENSION(4,2)              :: value
+      REAL(dp)                              :: s
       INTEGER                               :: i
       INTEGER                               :: k
+      INTEGER                               :: d
 
 !  Start of executable code
       IF (2*(kp - 1) .NE. nvper) THEN
@@ -1140,9 +1177,10 @@
             END IF
          END DO
 
-         CALL this%line_values(u, MIN(kp - 1, nvper - kp + 1),                 &
-                               tanv(1 + this%ivoff + 2*nu*(kp - 1)), ga1, ga2, &
-                               value)
+         d = MIN(kp - 1, nvper - kp + 1)
+         s = tanv(1 + this%ivoff + 2*nu*(kp - 1))
+         CALL this%keep(u, d, s, nu)
+         value = this%line_values(u, d, s, ga1, ga2)
          DO k = 1, 3
             i = 1 + MOD(this%kfu + k - 1, nu)
             delgr(i) = delgr(i) - value(k,1)
@@ -1165,7 +1203,7 @@
 !-------------------------------------------------------------------------------
       PURE SUBROUTINE kink_image_sums(this, delgr, delgrp)
 
-      USE vacmod, ONLY: nu, tanu
+      USE vacmod, ONLY: nu, nvper, tanu
 
       IMPLICIT NONE
 
@@ -1195,7 +1233,9 @@
          x0 = 0.0_dp
          IF (this%wrow(i,1) .GT. 0) THEN
             d = MOD(i - 1 - this%ku0 + nu, nu)
-            CALL this%pair(v, MIN(d, nu - d), s, m0, m1)
+            d = MIN(d, nu - d)
+            CALL this%keep(v, d, s, nvper)
+            CALL this%pair(v, d, s, m0, m1)
             x0 = this%h(v)*this%rows(i,:) - m0
          END IF
          value = this%line(s, this%wrow(i,:), x0, x1, v)
