@@ -808,7 +808,7 @@
 !>
 !>  @param[in,out] this A @ref kink_context instance.
 !-------------------------------------------------------------------------------
-      SUBROUTINE kink_destructor(this)
+      PURE SUBROUTINE kink_destructor(this)
 
       IMPLICIT NONE
 
@@ -843,7 +843,7 @@
 !>  @param[in,out] this A @ref kink_context object.
 !>  @param[in]     ip   Index of the source point.
 !-------------------------------------------------------------------------------
-      SUBROUTINE kink_setup(this, ip)
+      PURE SUBROUTINE kink_setup(this, ip)
 
       USE vacmod, ONLY: nu, nv, nuv, nvper, alu, alv, pi2, tanu, guu_b,        &
                         guv_b, gvv_b, auu, auv, avv
@@ -859,8 +859,6 @@
       INTEGER                             :: i
 
 !  Start of executable code
-      CALL kink_destructor(this)
-
       this%ku0 = (ip - 1)/nv
       this%kv0 = MOD(ip - 1, nv)
       this%iuoff = nuv - nv*this%ku0
@@ -955,39 +953,39 @@
 !>  The integrals of the line are kept in the context for the line at the
 !>  opposite step from the source.
 !>
-!>  @param[in,out] this A @ref kink_context object.
-!>  @param[in]     uv   @ref v for a line of v and @ref u for a line of u.
-!>  @param[in]     d    Number of steps of the line from the source.
-!>  @param[in]     s    Tangent of the other angle on the line.
-!>  @param[in]     f1   ga1 on the nodes of the line.
-!>  @param[in]     f2   Ratio of ga1*ga2 to ga1 on the nodes of the line.
-!>  @returns The values of ga1 and of ga1*ga2 for the nodes about the kink, in
-!>           the order of the angle.
+!>  @param[in,out] this   A @ref kink_context object.
+!>  @param[in]     uv     @ref v for a line of v and @ref u for a line of u.
+!>  @param[in]     d      Number of steps of the line from the source.
+!>  @param[in]     s      Tangent of the other angle on the line.
+!>  @param[in]     f1     ga1 on the nodes of the line.
+!>  @param[in]     f2     Ratio of ga1*ga2 to ga1 on the nodes of the line.
+!>  @param[out]    values The values of ga1 and of ga1*ga2 for the nodes about
+!>                        the kink, in the order of the angle.
 !-------------------------------------------------------------------------------
-      FUNCTION kink_line_values(this, uv, d, s, f1, f2)
+      PURE SUBROUTINE kink_line_values(this, uv, d, s, f1, f2, values)
 
       IMPLICIT NONE
 
 !  Declare Arguments
-      REAL(dp), DIMENSION(4,2)            :: kink_line_values
-      CLASS (kink_context), INTENT(INOUT) :: this
-      INTEGER, INTENT(IN)                 :: uv
-      INTEGER, INTENT(IN)                 :: d
-      REAL(dp), INTENT(IN)                :: s
-      REAL(dp), DIMENSION(:), INTENT(IN)  :: f1
-      REAL(dp), DIMENSION(:), INTENT(IN)  :: f2
+      CLASS (kink_context), INTENT(INOUT)   :: this
+      INTEGER, INTENT(IN)                   :: uv
+      INTEGER, INTENT(IN)                   :: d
+      REAL(dp), INTENT(IN)                  :: s
+      REAL(dp), DIMENSION(:), INTENT(IN)    :: f1
+      REAL(dp), DIMENSION(:), INTENT(IN)    :: f2
+      REAL(dp), DIMENSION(4,2), INTENT(OUT) :: values
 
 !  Local Variables
-      REAL(dp), DIMENSION(2)              :: w
-      REAL(dp), DIMENSION(2)              :: s0
-      REAL(dp), DIMENSION(2)              :: m0
-      REAL(dp), DIMENSION(2)              :: x0
-      COMPLEX(dp), DIMENSION(2)           :: s1
-      COMPLEX(dp), DIMENSION(2)           :: m1
-      COMPLEX(dp), DIMENSION(2)           :: x1
-      REAL(dp)                            :: fk
-      INTEGER                             :: n
-      INTEGER                             :: k
+      REAL(dp), DIMENSION(2)                :: w
+      REAL(dp), DIMENSION(2)                :: s0
+      REAL(dp), DIMENSION(2)                :: m0
+      REAL(dp), DIMENSION(2)                :: x0
+      COMPLEX(dp), DIMENSION(2)             :: s1
+      COMPLEX(dp), DIMENSION(2)             :: m1
+      COMPLEX(dp), DIMENSION(2)             :: x1
+      REAL(dp)                              :: fk
+      INTEGER                               :: n
+      INTEGER                               :: k
 
 !  Start of executable code
       n = SIZE(f1)
@@ -1009,9 +1007,9 @@
          x1 = this%h(uv)*s1 - m1
       END IF
 
-      kink_line_values = this%line(s, w, x0, x1, uv)
+      values = this%line(s, w, x0, x1, uv)
 
-      END FUNCTION
+      END SUBROUTINE
 
 !-------------------------------------------------------------------------------
 !>  @brief Values about the kinks on the grid of one field period.
@@ -1027,7 +1025,7 @@
 !>  @param[in,out] delgr  Difference of the Green's function and ga1.
 !>  @param[in,out] delgrp Difference of its normal derivative and ga1*ga2.
 !-------------------------------------------------------------------------------
-      SUBROUTINE kink_grid(this, ga1, ga2, delgr, delgrp)
+      PURE SUBROUTINE kink_grid(this, ga1, ga2, delgr, delgrp)
 
       USE vacmod, ONLY: nu, nv, nuv, tanu, tanv
 
@@ -1058,9 +1056,9 @@
             CYCLE
          END IF
          d = MOD(ku - this%ku0 + nu, nu)
-         value = this%line_values(v, MIN(d, nu - d),                           &
-                                  tanu(i0 + 1 + this%iuoff),                   &
-                                  ga1(i0 + 1:i0 + nv), ga2(i0 + 1:i0 + nv))
+         CALL this%line_values(v, MIN(d, nu - d), tanu(i0 + 1 + this%iuoff),   &
+                               ga1(i0 + 1:i0 + nv), ga2(i0 + 1:i0 + nv),       &
+                               value)
          DO k = 1, 4
             i = i0 + 1 + MOD(this%kfv + k - 1, nv)
             delgr(i) = delgr(i) - value(k,1)
@@ -1074,8 +1072,8 @@
             CYCLE
          END IF
          d = MOD(kv - 1 - this%kv0 + nv, nv)
-         value = this%line_values(u, MIN(d, nv - d), tanv(kv + this%ivoff),    &
-                                  ga1(kv:nuv:nv), ga2(kv:nuv:nv))
+         CALL this%line_values(u, MIN(d, nv - d), tanv(kv + this%ivoff),       &
+                               ga1(kv:nuv:nv), ga2(kv:nuv:nv), value)
          DO k = 1, 3
             i = MOD(this%kfu + k - 1, nu)*nv + kv
             delgr(i) = delgr(i) - value(k,1)
@@ -1114,7 +1112,7 @@
 !>  @param[in,out] delgr  Difference of the Green's function and ga1.
 !>  @param[in,out] delgrp Difference of its normal derivative and ga1*ga2.
 !-------------------------------------------------------------------------------
-      SUBROUTINE kink_image(this, kp, ga1, ga2, delgr, delgrp)
+      PURE SUBROUTINE kink_image(this, kp, ga1, ga2, delgr, delgrp)
 
       USE vacmod, ONLY: nu, nvper, tanv
 
@@ -1142,9 +1140,9 @@
             END IF
          END DO
 
-         value = this%line_values(u, MIN(kp - 1, nvper - kp + 1),              &
-                                  tanv(1 + this%ivoff + 2*nu*(kp - 1)),        &
-                                  ga1, ga2)
+         CALL this%line_values(u, MIN(kp - 1, nvper - kp + 1),                 &
+                               tanv(1 + this%ivoff + 2*nu*(kp - 1)), ga1, ga2, &
+                               value)
          DO k = 1, 3
             i = 1 + MOD(this%kfu + k - 1, nu)
             delgr(i) = delgr(i) - value(k,1)
