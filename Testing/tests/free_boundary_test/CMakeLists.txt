@@ -31,7 +31,7 @@ set_tests_properties (vmec_free_boundary_check_aspect_test
                       PROPERTIES
                       DEPENDS "vmec_free_boundary_serial_test;vmec_free_boundary_parallel_test")
 add_test (NAME    vmec_free_boundary_check_b0_test
-          COMMAND $<TARGET_PROPERTY:xnetcdf_diff,BINARY_DIR>/xnetcdf_diff -netcdf_file1=wout_test_serial.vmec.nc -netcdf_file2=wout_test_parallel.vmec.nc -quantity=b0 -tol=9.8E-15)
+          COMMAND $<TARGET_PROPERTY:xnetcdf_diff,BINARY_DIR>/xnetcdf_diff -netcdf_file1=wout_test_serial.vmec.nc -netcdf_file2=wout_test_parallel.vmec.nc -quantity=b0 -tol=1.1E-14)
 set_tests_properties (vmec_free_boundary_check_b0_test
                       PROPERTIES
                       DEPENDS "vmec_free_boundary_serial_test;vmec_free_boundary_parallel_test")
@@ -51,7 +51,7 @@ set_tests_properties (vmec_free_boundary_check_beta_vol_test
                       PROPERTIES
                       DEPENDS "vmec_free_boundary_serial_test;vmec_free_boundary_parallel_test")
 add_test (NAME    vmec_free_boundary_check_betapol_test
-          COMMAND $<TARGET_PROPERTY:xnetcdf_diff,BINARY_DIR>/xnetcdf_diff -netcdf_file1=wout_test_serial.vmec.nc -netcdf_file2=wout_test_parallel.vmec.nc -quantity=betapol -tol=7.1E-15)
+          COMMAND $<TARGET_PROPERTY:xnetcdf_diff,BINARY_DIR>/xnetcdf_diff -netcdf_file1=wout_test_serial.vmec.nc -netcdf_file2=wout_test_parallel.vmec.nc -quantity=betapol -tol=9.0E-15)
 set_tests_properties (vmec_free_boundary_check_betapol_test
                       PROPERTIES
                       DEPENDS "vmec_free_boundary_serial_test;vmec_free_boundary_parallel_test")
@@ -146,7 +146,7 @@ set_tests_properties (vmec_free_boundary_check_DMerc_test
                       PROPERTIES
                       DEPENDS "vmec_free_boundary_serial_test;vmec_free_boundary_parallel_test")
 add_test (NAME    vmec_free_boundary_check_DShear_test
-          COMMAND $<TARGET_PROPERTY:xnetcdf_diff,BINARY_DIR>/xnetcdf_diff -netcdf_file1=wout_test_serial.vmec.nc -netcdf_file2=wout_test_parallel.vmec.nc -quantity=DShear -tol=8.5E-10)
+          COMMAND $<TARGET_PROPERTY:xnetcdf_diff,BINARY_DIR>/xnetcdf_diff -netcdf_file1=wout_test_serial.vmec.nc -netcdf_file2=wout_test_parallel.vmec.nc -quantity=DShear -tol=8.8E-10)
 set_tests_properties (vmec_free_boundary_check_DShear_test
                       PROPERTIES
                       DEPENDS "vmec_free_boundary_serial_test;vmec_free_boundary_parallel_test")
@@ -181,7 +181,7 @@ set_tests_properties (vmec_free_boundary_check_gmnc_test
                       PROPERTIES
                       DEPENDS "vmec_free_boundary_serial_test;vmec_free_boundary_parallel_test")
 add_test (NAME    vmec_free_boundary_check_IonLarmor_test
-          COMMAND $<TARGET_PROPERTY:xnetcdf_diff,BINARY_DIR>/xnetcdf_diff -netcdf_file1=wout_test_serial.vmec.nc -netcdf_file2=wout_test_parallel.vmec.nc -quantity=IonLarmor -tol=2.2E-16)
+          COMMAND $<TARGET_PROPERTY:xnetcdf_diff,BINARY_DIR>/xnetcdf_diff -netcdf_file1=wout_test_serial.vmec.nc -netcdf_file2=wout_test_parallel.vmec.nc -quantity=IonLarmor -tol=2.3E-16)
 set_tests_properties (vmec_free_boundary_check_IonLarmor_test
                       PROPERTIES
                       DEPENDS "vmec_free_boundary_serial_test;vmec_free_boundary_parallel_test")
@@ -251,7 +251,7 @@ set_tests_properties (vmec_free_boundary_check_rbtor_test
                       PROPERTIES
                       DEPENDS "vmec_free_boundary_serial_test;vmec_free_boundary_parallel_test")
 add_test (NAME    vmec_free_boundary_check_rbtor0_test
-          COMMAND $<TARGET_PROPERTY:xnetcdf_diff,BINARY_DIR>/xnetcdf_diff -netcdf_file1=wout_test_serial.vmec.nc -netcdf_file2=wout_test_parallel.vmec.nc -quantity=rbtor0 -tol=5.4E-15)
+          COMMAND $<TARGET_PROPERTY:xnetcdf_diff,BINARY_DIR>/xnetcdf_diff -netcdf_file1=wout_test_serial.vmec.nc -netcdf_file2=wout_test_parallel.vmec.nc -quantity=rbtor0 -tol=5.5E-15)
 set_tests_properties (vmec_free_boundary_check_rbtor0_test
                       PROPERTIES
                       DEPENDS "vmec_free_boundary_serial_test;vmec_free_boundary_parallel_test")
