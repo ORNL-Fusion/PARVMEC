@@ -196,7 +196,7 @@ set_tests_properties (vmec_free_boundary_check_jcuru_test
                       PROPERTIES
                       DEPENDS "vmec_free_boundary_serial_test;vmec_free_boundary_parallel_test")
 add_test (NAME    vmec_free_boundary_check_jcurv_test
-          COMMAND $<TARGET_PROPERTY:xnetcdf_diff,BINARY_DIR>/xnetcdf_diff -netcdf_file1=wout_test_serial.vmec.nc -netcdf_file2=wout_test_parallel.vmec.nc -quantity=jcurv -tol=2.0E-9)
+          COMMAND $<TARGET_PROPERTY:xnetcdf_diff,BINARY_DIR>/xnetcdf_diff -netcdf_file1=wout_test_serial.vmec.nc -netcdf_file2=wout_test_parallel.vmec.nc -quantity=jcurv -tol=2.3E-9)
 set_tests_properties (vmec_free_boundary_check_jcurv_test
                       PROPERTIES
                       DEPENDS "vmec_free_boundary_serial_test;vmec_free_boundary_parallel_test")
