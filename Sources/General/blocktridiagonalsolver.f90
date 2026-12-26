@@ -3223,7 +3223,7 @@ SUBROUTINE Finalize( do_mpifinalize )
     DEALLOCATE(selement)
   END IF
 
-  IF ( ALLOCATED(OrigDiagElement) ) THEN
+  IF (ALLOCATED(OrigDiagElement)) THEN
     DEALLOCATE(OrigDiagElement)
   END IF
 

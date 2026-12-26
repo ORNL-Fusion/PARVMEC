@@ -245,7 +245,7 @@ C-----------------------------------------------
           
             CALL convert_par(rmnc,zmns,lmns,rmns,zmnc,lmnc,pgc)
 
-!          DO NOT UPDATE THIS DURING HESSIAN JOGS: BREAKS TRI-DIAGONAL STRUCTURE
+!  Do not update the magnetic axis during Hessian jogs.
             IF (ictrl_prec2d .NE. 3) THEN
                raxis_nestor(1:nzeta) = pr1(1:nzeta,1,0)
                zaxis_nestor(1:nzeta) = pz1(1:nzeta,1,0)
@@ -582,9 +582,13 @@ C-----------------------------------------------
          rcon0(1:nrzt) = rcon(1:nrzt,0)
          zcon0(1:nrzt) = zcon(1:nrzt,0)
          IF (ALLOCATED(bsqvac0)) THEN
-            IF (SIZE(bsqvac0) .NE. nznt) DEALLOCATE(bsqvac0)
+            IF (SIZE(bsqvac0) .NE. nznt) THEN
+               DEALLOCATE(bsqvac0)
+            END IF
          END IF
-         IF (.NOT. ALLOCATED(bsqvac0)) ALLOCATE(bsqvac0(nznt))
+         IF (.NOT. ALLOCATED(bsqvac0)) THEN
+            ALLOCATE(bsqvac0(nznt))
+         END IF
       ELSE IF (iter2        .EQ. iter1 .AND.
      &         ivac         .le. 0     .AND.
      &         ictrl_prec2d .EQ. 0) THEN
@@ -684,7 +688,7 @@ C-----------------------------------------------
      &                          ivacskip, mnmax)
 
 #else
-!           DO NOT UPDATE THIS DURING HESSIAN JOGS: BREAKS TRI-DIAGONAL STRUCTURE
+!  Do not update the magnetic axis during Hessian jogs.
                IF (ictrl_prec2d .NE. 3) THEN
                   raxis_nestor(1:nzeta) = r1(1:ns*nzeta:ns,0)
                   zaxis_nestor(1:nzeta) = z1(1:ns*nzeta:ns,0)

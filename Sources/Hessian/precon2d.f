@@ -18,8 +18,14 @@ C-----------------------------------------------
       INTEGER, PRIVATE, ALLOCATABLE :: ipiv_blk(:,:)
       INTEGER, PRIVATE :: mblk_size
       INTEGER, PRIVATE :: mystart(3), myend(3) 
-      INTEGER, PRIVATE :: prev_ns = -1, prev_mblk = -1,
-     &                    prev_tl = -1, prev_tr = -1
+!>  Radial grid size from the previous blocktridiagonalsolver setup.
+      INTEGER, PRIVATE :: prev_ns = -1
+!>  Block dimension from the previous blocktridiagonalsolver setup.
+      INTEGER, PRIVATE :: prev_mblk = -1
+!>  First local radial row from the previous blocktridiagonalsolver setup.
+      INTEGER, PRIVATE :: prev_tl = -1
+!>  Last local radial row from the previous blocktridiagonalsolver setup.
+      INTEGER, PRIVATE :: prev_tr = -1
       LOGICAL, PRIVATE :: FIRSTPASS=.TRUE.
       REAL(sp),PRIVATE, ALLOCATABLE, DIMENSION(:,:,:,:,:,:,:) :: 
      1    block_diag, block_plus, block_mins,
@@ -30,11 +36,13 @@ C-----------------------------------------------
       REAL(dp), PRIVATE, DIMENSION(:,:,:,:), ALLOCATABLE :: gc_save
       REAL(dp) :: ctor_prec2d
       INTEGER :: ictrl_prec2d
-      LOGICAL :: lHess_exact = .FALSE., !FALSE -> FASTER, LESS ACCURATE VACUUM CALCULATION OF HESSIAN
-     1           l_backslv = .FALSE.,
-     2           l_comp_prec2D = .TRUE., 
-     3           l_edge  = .FALSE.,                !=T IF EDGE PERTURBED
-     4           edge_mesh(3)
+      LOGICAL :: lHess_exact = .FALSE.
+      LOGICAL :: l_backslv = .FALSE.
+      LOGICAL :: l_comp_prec2D = .TRUE.
+!>  True after the one-shot free-boundary 2D Hessian refresh has run.
+      LOGICAL :: l_prec2d_refreshed = .FALSE.
+      LOGICAL :: l_edge = .FALSE.
+      LOGICAL, DIMENSION(3) :: edge_mesh
 
       LOGICAL, PARAMETER, PRIVATE :: lscreen = .FALSE.
       INTEGER, PARAMETER, PRIVATE :: jstart(3) = (/1,2,3/)
@@ -573,7 +581,7 @@ C-----------------------------------------------
 
       istat = 0
       l_edge = edge_mesh(1)
-      CALL funct3d_par (lscreen, istat)
+      CALL funct3d_par(lscreen, istat)
       l_edge = .FALSE.
 
       LACTIVE0: IF (lactive) THEN
@@ -1064,7 +1072,7 @@ C-----------------------------------------------
       END DO
 
       l_edge = edge_mesh(1)
-      CALL funct3d (lscreen, istat)
+      CALL funct3d(lscreen, istat)
       l_edge = .FALSE.
       IF (istat .NE. 0) THEN
          STOP 'Error computing Hessian jog!'

@@ -214,7 +214,9 @@ C-----------------------------------------------
       icntl(2) = 0   !21
 ! Save the convergence history in file fort.20
       icntl(3) = 0
-      IF (grank .EQ. 0) icntl(3) = 20
+      IF (grank .EQ. 0) THEN
+         icntl(3) = 20
+      END IF
 ! No preconditioning
       icntl(4) = noPrec
 ! Left preconditioning (doesn't work well with no col-scaling)     
@@ -278,8 +280,7 @@ C-----------------------------------------------
       ictrl_prec2d = l
       nfcn = nfcn+1
 
-!STORE INITIAL POINT AND INITIAL FORCE (AT INIT PT)
-!SO DEVIATIONS FROM THEM CAN BE COMPUTED REPEATEDLY
+!  Store initial point and force so deviations can be computed.
       IF (lactive) THEN
          CALL CopyLastNtype(pxc, pxsave)
          CALL CopyLastNtype(pgc, pxcdot)
@@ -290,18 +291,19 @@ C-----------------------------------------------
       CALL gmres_par(n, gi, matvec_par, block_precond_par,
      &               getnlforce_par, pxcdot, pgc)
 
-      IF (lactive) CALL last_ntype_par
+      IF (lactive) THEN
+         CALL last_ntype_par
+      END IF
 
-!      ier_flag = gi%info(1)
-!      ictrl_prec2d = 1
       ier_flag = 0
       fact = one
       fact_min = zero
-      fsq_min  = fsqr + fsqz + fsql
-      fsqr_min = fsqr; fsqz_min = fsqz; fsql_min = fsql
+      fsq_min = fsqr + fsqz + fsql
+      fsqr_min = fsqr
+      fsqz_min = fsqz
+      fsql_min = fsql
 
-!     SIMPLE LINESEARCH SCALING SCAN
-
+!  Backtracking line search scaling scan.
       DO m = 1, 8
          IF (lactive) THEN
             CALL SaxpbyLastNtype(fact, pxcdot, one, pxsave, pxc)
@@ -310,19 +312,23 @@ C-----------------------------------------------
 
          CALL funct3d_par(lscreen0, ier_flag_res)
 
-         fsq2 = fsqr+fsqz+fsql
+         fsq2 = fsqr + fsqz + fsql
 
          IF (irst .EQ. 1 .AND. fsq2 .LT. fsq_min) THEN
             fsq_min = fsq2
             fact_min = fact
-            fsqr_min = fsqr; fsqz_min = fsqz; fsql_min = fsql
+            fsqr_min = fsqr
+            fsqz_min = fsqz
+            fsql_min = fsql
          ELSE IF (fact_min .GT. zero) THEN
             EXIT
          END IF
          fact = fact*SQRT(0.5_dp)
       END DO
 
-      fsqr = fsqr_min; fsqz = fsqz_min; fsql = fsql_min
+      fsqr = fsqr_min
+      fsqz = fsqz_min
+      fsql = fsql_min
       IF (lactive) THEN
          IF (ictrl_prec2d .EQ. 1) THEN
             CALL SaxLastNtype(pxcdot,pcol_scale,pxcdot)
@@ -458,7 +464,9 @@ C-----------------------------------------------
       icntl(2) = 0   !21
 ! Save the convergence history in file fort.20
       icntl(3) = 0
-      IF (grank .EQ. 0) icntl(3) = 20
+      IF (grank .EQ. 0) THEN
+         icntl(3) = 20
+      END IF
 ! No preconditioning
       icntl(4) = noPrec
 ! Left preconditioning (doesn't work well with no col-scaling)     
@@ -515,26 +523,28 @@ C-----------------------------------------------
 
 100   CONTINUE
 
-!      ier_flag = gi%info(1)
-!      ictrl_prec2d = 1
       ier_flag = 0
       fact = one
       fact_min = zero
-      fsq_min  = fsqr + fsqz + fsql
-      fsqr_min = fsqr; fsqz_min = fsqz; fsql_min = fsql
+      fsq_min = fsqr + fsqz + fsql
+      fsqr_min = fsqr
+      fsqz_min = fsqz
+      fsql_min = fsql
 
-!     SIMPLE LINESEARCH SCALING SCAN
+!  Backtracking line search scaling scan.
       DO m = 1, 8
          xc(1:n) = xsave(1:n) + fact*xcdot(1:n)
 
          CALL funct3d(lscreen0, ier_flag_res)
 
-         fsq2 = fsqr+fsqz+fsql
+         fsq2 = fsqr + fsqz + fsql
 
          IF (irst .EQ. 1 .AND. fsq2 .LT. fsq_min) THEN
             fsq_min = fsq2
             fact_min = fact
-            fsqr_min = fsqr; fsqz_min = fsqz; fsql_min = fsql
+            fsqr_min = fsqr
+            fsqz_min = fsqz
+            fsql_min = fsql
          ELSE IF (fact_min .GT. zero) THEN
             EXIT
          END IF
@@ -542,7 +552,9 @@ C-----------------------------------------------
       END DO
 
       xc(1:n) = xsave(1:n) + fact_min*xcdot(1:n)
-      fsqr = fsqr_min; fsqz = fsqz_min; fsql = fsql_min
+      fsqr = fsqr_min
+      fsqz = fsqz_min
+      fsql = fsql_min
       xsave = xc
       xstore(:n) = xc(:n)
       LGMRESCALL = .FALSE.

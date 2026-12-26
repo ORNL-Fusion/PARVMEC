@@ -3,7 +3,8 @@
       USE vmec_params, ONLY: bad_jacobian_flag, successful_term_flag,
      &                       norm_term_flag
       USE xstuff
-      USE precon2d, ONLY: ictrl_prec2d, l_comp_prec2D, 
+      USE precon2d, ONLY: ictrl_prec2d, l_comp_prec2D,
+     &                    l_prec2d_refreshed,
      &                    compute_blocks_par, compute_blocks
       USE parallel_include_module
       USE parallel_vmec_module, ONLY: ZeroLastNType, CopyLastNtype, 
@@ -31,11 +32,10 @@
       LOGICAL :: lfinal_mesh
       INTEGER :: lcount
       INTEGER, SAVE :: iter_on
-      LOGICAL, SAVE :: l_prec2d_refreshed = .FALSE.
       REAL(dp) :: f3dt1, f3dt2, tevon, tevoff
 
 C-----------------------------------------------
-!     IF TROUBLE CONVERGING, TRY TO RECOMPUTE PRECONDITIONER ONCE MORE...
+!  Recompute the free-boundary 2D preconditioner once if convergence stalls.
       IF (.NOT. l_prec2d_refreshed .AND.
      &    ictrl_prec2d .EQ. 1 .AND. lfreeb .AND.
      &    (fsqr + fsqz + fsql) .GT. 1.E2_dp*ftolv .AND.
@@ -85,7 +85,9 @@ C-----------------------------------------------
                ELSE
                   nstep = 20
                   niter = iter2+400
-                  IF (lfreeb) niter = iter2+800
+                  IF (lfreeb) THEN
+                     niter = iter2 + 800
+                  END IF
                END IF
 
                IF (rank .eq. 0) THEN
@@ -123,7 +125,9 @@ C-----------------------------------------------
          ictrl_prec2d = 1
          IF (iter_on .EQ. iter2) THEN
             time_step = 0.50_dp
-            IF (lfreeb .AND. .NOT. lqmr) time_step = 0.25_dp
+            IF (lfreeb .AND. .NOT. lqmr) THEN
+               time_step = 0.25_dp
+            END IF
          END IF
          iter1 = iter2
          res0 = -1
@@ -271,8 +275,11 @@ C-----------------------------------------------
 !     STORES OR RETRIEVES XC STATE BASED ON IRST VALUE
 !
       REAL(dp), PARAMETER :: fact = 1.E4_dp
-      REAL(dp) :: fsq0, fsq_curr
-      INTEGER  :: ier_flag
+!>  Sum of invariant physical force residuals at the current step.
+      REAL(dp)            :: fsq0
+!>  Preconditioned force residual tracked for time-step control.
+      REAL(dp)            :: fsq_curr
+      INTEGER             :: ier_flag
       LOGICAL, INTENT(IN) :: PARVMEC
 
       fsq0 = fsqr+fsqz+fsql
