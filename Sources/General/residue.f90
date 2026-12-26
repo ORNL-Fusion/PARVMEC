@@ -87,8 +87,8 @@
       jedge = 0    
       delIter = iter2-iter1
 
-      IF (delIter       .lt. 50 .and.                                        &
-          (fsqr + fsqz) .LT. 1.E-6_dp) THEN
+      IF ((delIter .LT. 50 .AND. (fsqr + fsqz) .LT. 1.E-6_dp) .OR.             &
+          (lfreeb .AND. ictrl_prec2d .EQ. 1)) THEN
          jedge = 1
       ENDIF
 
@@ -125,8 +125,10 @@
          IF (ANY(gcl(1:,m0,:,zsc) .NE. zero)) THEN
             STOP 'gcl(m=0,n>0,sc) != 0 in residue'
          END IF
-         IF (lthreed .AND. ANY(gcl(n0,:,:,zcs) .NE. zero)) THEN
-            STOP 'gcl(n=0,m,cs) != 0 in residue'
+         IF (lthreed) THEN
+            IF (ANY(gcl(n0,:,:,zcs) .NE. zero)) THEN
+               STOP 'gcl(n=0,m,cs) != 0 in residue'
+            END IF
          END IF
 
          fsqr1 = SUM(gcr*gcr)
@@ -336,8 +338,8 @@
 !ADD A V3FIT RELATED FLAG? ADD fsq criterion first
       delIter = iter2 - iter1
 
-      IF (delIter       .lt. 50 .and.                                          &
-          (fsqr + fsqz) .lt. 1.E-6_dp) THEN
+      IF ((delIter .LT. 50 .AND. (fsqr + fsqz) .LT. 1.E-6_dp) .OR.             &
+          (lfreeb .AND. ictrl_prec2d .EQ. 1)) THEN
          jedge = 1
       END IF
 
@@ -363,8 +365,10 @@
          IF (ANY(gcl(:,1:,0,zsc) .ne. zero)) THEN
             STOP 'gcl(m=0,n>0,sc) != 0 in residue'
          END IF
-         IF (lthreed .and. ANY(gcl(:,n0,:,zcs) .ne. zero)) THEN
-            STOP 'gcl(n=0,m,cs) != 0 in residue'
+         IF (lthreed) THEN
+            IF (ANY(gcl(:,n0,:,zcs) .ne. zero)) THEN
+               STOP 'gcl(n=0,m,cs) != 0 in residue'
+            END IF
          END IF
 
          fsqr1 = SUM(gcr*gcr)
@@ -465,14 +469,14 @@
 !-----------------------------------------------
       IF (.not.lconm1) RETURN
 
-      fac = (ard(:,nodd) + brd(:,nodd))                                        &
-          / (ard(:,nodd) + brd(:,nodd) + azd(:,nodd) + bzd(:,nodd))
+      fac = (ard(:ns,nodd) + brd(:ns,nodd))                                    &
+          / (ard(:ns,nodd) + brd(:ns,nodd) + azd(:ns,nodd) + bzd(:ns,nodd))
       DO n = 0, ntor
          gcr(:,n) = fac*gcr(:,n)
       END DO
 
-      fac = (azd(:,nodd) + bzd(:,nodd))                                        &
-          / (ard(:,nodd) + brd(:,nodd) + azd(:,nodd) + bzd(:,nodd))
+      fac = (azd(:ns,nodd) + bzd(:ns,nodd))                                    &
+          / (ard(:ns,nodd) + brd(:ns,nodd) + azd(:ns,nodd) + bzd(:ns,nodd))
       DO n = 0, ntor
          gcz(:,n) = fac*gcz(:,n)
       END DO

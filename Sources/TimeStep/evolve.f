@@ -31,12 +31,20 @@
       LOGICAL :: lfinal_mesh
       INTEGER :: lcount
       INTEGER, SAVE :: iter_on
+      LOGICAL, SAVE :: l_prec2d_refreshed = .FALSE.
       REAL(dp) :: f3dt1, f3dt2, tevon, tevoff
 
 C-----------------------------------------------
 !     IF TROUBLE CONVERGING, TRY TO RECOMPUTE PRECONDITIONER ONCE MORE...
-!      IF (ictrl_prec2d.eq.1 .and. iter2.eq.(iter_on+40)) 
-!     1     ictrl_prec2d = 0
+      IF (.NOT. l_prec2d_refreshed .AND.
+     &    ictrl_prec2d .EQ. 1 .AND. lfreeb .AND.
+     &    (fsqr + fsqz + fsql) .GT. 1.E2_dp*ftolv .AND.
+     &    ((lqmr .AND. iter2 .EQ. (iter_on + 15)) .OR.
+     &     (.NOT. lqmr .AND. iter2 .EQ. (iter_on + 150)))) THEN
+         l_prec2d_refreshed = .TRUE.
+         ictrl_prec2d = 0
+         l_comp_prec2D = .TRUE.
+      END IF
 
 !  JDH 2011-09-15 Add condition to lfinal_mesh, that iter2 - iter1 > 5
 !    (5 was picked out of a hat)
@@ -60,6 +68,7 @@ C-----------------------------------------------
          ictrl_prec2d = 0
          lqmr = .false.
          iter_on = -1
+         l_prec2d_refreshed = .FALSE.
       ELSE IF (lfinal_mesh .and. 
      &         fsqr + fsqz + fsql .lt. prec2d_threshold) THEN
          lqmr = (itype_precon .GE. 2)
@@ -76,6 +85,7 @@ C-----------------------------------------------
                ELSE
                   nstep = 20
                   niter = iter2+400
+                  IF (lfreeb) niter = iter2+800
                END IF
 
                IF (rank .eq. 0) THEN
@@ -111,12 +121,18 @@ C-----------------------------------------------
          IF(l_v3fit) WRITE(*,*) 'VMEC Evolve:prec2d_On iter2 =', iter2
          l_comp_prec2D = .FALSE.
          ictrl_prec2d = 1
-         time_step = 0.50_dp
-         iter1 = iter2-1; fsq = fsqr1 + fsqz1 + fsql1
+         IF (iter_on .EQ. iter2) THEN
+            time_step = 0.50_dp
+            IF (lfreeb .AND. .NOT. lqmr) time_step = 0.25_dp
+         END IF
+         iter1 = iter2
+         res0 = -1
 
          IF (PARVMEC) THEN
-            CALL CopyLastNtype(pxstore, pxc)
-            CALL ZeroLastNType(pxcdot)
+            IF (lactive) THEN
+               CALL CopyLastNtype(pxstore, pxc)
+               CALL ZeroLastNType(pxcdot)
+            END IF
          ELSE
             xc = xstore
             xcdot = 0
@@ -242,6 +258,7 @@ C-----------------------------------------------
 
       SUBROUTINE TimeStepControl(ier_flag, PARVMEC)
       USE vmec_main, ONLY: res0, res1, fsq, fsqr, fsqz, fsql,
+     &                     fsqr1, fsqz1, fsql1,
      &                     irst, iter1, iter2, delt0r, dp
       USE vmec_params, ONLY: ns4
       USE vparams, ONLY: c1pm2
@@ -254,33 +271,39 @@ C-----------------------------------------------
 !     STORES OR RETRIEVES XC STATE BASED ON IRST VALUE
 !
       REAL(dp), PARAMETER :: fact = 1.E4_dp
-      REAL(dp) :: fsq0
+      REAL(dp) :: fsq0, fsq_curr
       INTEGER  :: ier_flag
       LOGICAL, INTENT(IN) :: PARVMEC
 
       fsq0 = fsqr+fsqz+fsql
+      IF (ictrl_prec2d .EQ. 0) THEN
+         fsq_curr = fsq
+      ELSE
+         fsq_curr = fsqr1+fsqz1+fsql1
+      END IF
       IF (iter2.EQ.iter1 .OR. res0.EQ.-1) THEN
-         res0 = fsq
+         res0 = fsq_curr
          res1 = fsq0
          CALL restart_iter(delt0r)
       END IF
 
-      res0 = MIN(res0,fsq)
+      res0 = MIN(res0,fsq_curr)
       res1 = MIN(res1,fsq0)
 
 
 ! Store current state (irst=1)
-      IF (fsq.LE.res0 .AND. fsq0.LE.res1 .AND. irst.EQ.1) THEN 
+      IF (fsq_curr.LE.res0 .AND. fsq0.LE.res1 .AND. irst.EQ.1) THEN 
          CALL restart_iter(delt0r)
 
-      ELSE IF (ictrl_prec2d .NE. 0) THEN
-         CALL restart_iter(delt0r)
-         RETURN
-
-      ELSE IF ((iter2-iter1) .GT. 10) THEN
+      ELSE IF ((iter2-iter1) .GT. 10 .OR.
+     &         (ictrl_prec2d .NE. 0 .AND. (iter2-iter1) .GT. 2)) THEN
 
 ! Residuals are growing in time, reduce time step
-         IF (fsq.GT.fact*res0 .OR. fsq0.GT.fact*res1) THEN
+         IF (fsq_curr.GT.fact*res0 .OR. fsq0.GT.fact*res1) THEN
+            irst = 3
+         ELSE IF (ictrl_prec2d .NE. 0 .AND.
+     &            (iter2-iter1) .GT. 40 .AND.
+     &            fsq0 .GT. 2.0_dp*res1) THEN
             irst = 3
          END IF
       END IF

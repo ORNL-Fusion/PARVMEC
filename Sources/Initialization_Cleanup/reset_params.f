@@ -1,5 +1,5 @@
       SUBROUTINE reset_params
-      USE precon2d, ONLY: ictrl_prec2d
+      USE precon2d, ONLY: ictrl_prec2d, l_comp_prec2D
       USE vmec_main, ONLY: iequi, ivac, ftolv, fsqr, fsqz, fsq, dp,
      1                     res0, delt0r, iter1, iter2, ijacob, irst
       USE vmec_input, ONLY: delt
@@ -10,6 +10,7 @@ C-----------------------------------------------
 
 !     2d preconditioner
       ictrl_prec2d = 0
+      l_comp_prec2D = .TRUE.
 
       iequi = 0
       ivac  = -1
