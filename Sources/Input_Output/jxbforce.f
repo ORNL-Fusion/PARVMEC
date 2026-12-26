@@ -8,8 +8,8 @@
       USE vmec_main
       USE vmec_params, ONLY: mscale, nscale, signgs, mnyq, nnyq,
      1                       successful_term_flag
-      USE realspace,   ONLY: shalf, wint, guu, guv, gvv, r1, ru, rv,
-     1                       zu   , zv  , phip
+      USE realspace,   ONLY: shalf, sqrts, wint, guu, guv, gvv,
+     &                       r1, ru, rv, zu, zv, phip
 #ifdef _ANIMEC
      2                      ,pp3
       USE fbal, ONLY: bimax_ppargrad
@@ -78,6 +78,14 @@
      1    bsubu_s, bsubu_a, bsubv_s, bsubv_a
       REAL(rprec), DIMENSION(:), ALLOCATABLE ::
      1    bsubs_s, bsubs_a
+!>  Low-pass filtered symmetric part of B_s on the half-period u grid.
+      REAL(rprec), DIMENSION(:), ALLOCATABLE   :: bsubs_filt_s
+!>  Low-pass filtered antisymmetric part of B_s on the half-period u grid.
+      REAL(rprec), DIMENSION(:), ALLOCATABLE   :: bsubs_filt_a
+!>  Regularized radial derivative of B_u on the full radial grid.
+      REAL(rprec), DIMENSION(:,:), ALLOCATABLE :: dbsubu_ds
+!>  Regularized radial derivative of B_v on the full radial grid.
+      REAL(rprec), DIMENSION(:,:), ALLOCATABLE :: dbsubv_ds
       CHARACTER(LEN=100) :: jxbout_file
       CHARACTER(LEN=100) :: legend(13)
       LOGICAL :: lprint_flag
@@ -184,6 +192,8 @@
      4          bsupv1(nznt), bsubu1(nznt), bsubv1(nznt),
      5          bsubsmn(ns,0:mnyq,-nnyq:nnyq,0:1),
      6          bsubs_s(nznt), bsubs_a(nznt), sqrtg(nznt),
+     6          bsubs_filt_s(nznt1), bsubs_filt_a(nznt1),
+     6          dbsubu_ds(ns,nznt), dbsubv_ds(ns,nznt),
      7          bsubu_s(nznt1,0:1), bsubu_a(nznt1,0:1),
      8          bsubv_s(nznt1,0:1), bsubv_a(nznt1,0:1), stat=j)
       IF (j .ne. 0) STOP 'Allocation error in jxbforce'
@@ -195,12 +205,16 @@
       bsubs(1,:) = 0; bsubsmn = 0
 
       radial: DO js = 1, ns
-!
-!     Put bsubs on full mesh
-!
-         IF (js.gt.1 .and. js.lt.ns) THEN
-            bsubs(js,:) = p5*(bsubs(js,:) + bsubs(js+1,:))
+!  Average half-grid B_s onto the full grid with sqrt(s) weights on odd m.
+         IF (js .gt. 1 .and. js .lt. ns) THEN
+            bsubs_s(:) = bsubs(js,:)
+            CALL bsubs_half_to_full(bsubs_s, bsubs(js+1,:),
+     &                              shalf(js), shalf(js+1), sqrts(js),
+     &                              nzeta, ntheta1, ntheta2, ntheta3,
+     &                              lasym, bsubs(js,:))
          END IF
+         bsubs_filt_s = 0
+         bsubs_filt_a = 0
 
          bsubu(js,:,1) = bsubu(js,:,1)/shalf(js)
          bsubv(js,:,1) = bsubv(js,:,1)/shalf(js)
@@ -279,6 +293,9 @@
      1                  tcos2*bsubumn2
                      bsubva(lk,0) = bsubva(lk,0) + tcos1*bsubvmn1 +
      1                  tcos2*bsubvmn2
+                     bsubs_filt_s(lk) = bsubs_filt_s(lk)
+     &                                + sinmu(j,m)*cosnv(k,n)*bsubsmn1
+     &                                + cosmu(j,m)*sinnv(k,n)*bsubsmn2
 
                      tcosm1 = cosmum(j,m)*cosnv(k,n)
                      tcosm2 = sinmum(j,m)*sinnv(k,n)
@@ -302,6 +319,8 @@
      1                  tsin2*bsubumn4
                      bsubva(lk,1) = bsubva(lk,1) + tsin1*bsubvmn3 +
      1                  tsin2*bsubvmn4
+                     bsubs_filt_a(lk) = bsubs_filt_a(lk)
+     &                                + tcos1*bsubsmn3 + tcos2*bsubsmn4
 
                      tsinm1 = sinmum(j,m)*cosnv(k,n)
                      tsinm2 = cosmum(j,m)*sinnv(k,n)
@@ -342,18 +361,39 @@
          END DO
 
          IF (lasym) THEN
-!           EXTEND FILTERED bsubu, bsubv TO NTHETA3 MESH
-!           NOTE: INDEX 0 - COS(mu-nv) SYMMETRY; 1 - SIN(mu-nv) SYMMETRY
+!  Extend filtered bsubu, bsubv and interior bsubs to the ntheta3 mesh.
+!  Index 0 holds cos(mu - nv) symmetry; 1 holds sin(mu - nv) symmetry.
             CALL fext_fft (bsubu(js,:,0), bsubua(:,0), bsubua(:,1))
             CALL fext_fft (bsubv(js,:,0), bsubva(:,0), bsubva(:,1))
+            IF (js .gt. 1 .and. js .lt. ns) THEN
+               CALL fext_fft (bsubs(js,:), bsubs_filt_a, bsubs_filt_s)
+            END IF
          ELSE
             bsubu(js,:,0) = bsubua(:,0)
             bsubv(js,:,0) = bsubva(:,0)
+            IF (js .gt. 1 .and. js .lt. ns) THEN
+               bsubs(js,:) = bsubs_filt_s(:)
+            END IF
          END IF
 
       END DO radial
 
-      DEALLOCATE (bsubua, bsubva)
+      DEALLOCATE (bsubua, bsubva, bsubs_filt_s, bsubs_filt_a)
+
+!  Differentiate half-grid B_u and B_v onto the interior full grid with
+!  sqrt(s) regularization on odd poloidal harmonics, matching Compute_Currents.
+      dbsubu_ds = 0
+      dbsubv_ds = 0
+      DO js = 2, ns - 1
+         CALL bsub_radial_deriv(bsubu(js,:,0), bsubu(js+1,:,0),
+     &                          shalf(js), shalf(js+1), sqrts(js), ohs,
+     &                          nzeta, ntheta1, ntheta2, ntheta3, lasym,
+     &                          dbsubu_ds(js,:))
+         CALL bsub_radial_deriv(bsubv(js,:,0), bsubv(js+1,:,0),
+     &                          shalf(js), shalf(js+1), sqrts(js), ohs,
+     &                          nzeta, ntheta1, ntheta2, ntheta3, lasym,
+     &                          dbsubv_ds(js,:))
+      END DO
 
 !     EXTEND bsubsu, bsubsv TO NTHETA3 MESH
       IF (lasym) CALL fsym_invfft (bsubsu, bsubsv)
@@ -379,10 +419,9 @@
      1    + bsupu(js+1,:)*gsqrt(js+1,:))
          bsupv1(:) = p5*(bsupv(js,:)*gsqrt(js,:)
      1    + bsupv(js+1,:)*gsqrt(js+1,:))
-         brho(js,:) = ohs*
-     1   ( bsupu1(:)*(bsubu(js+1,:,0) - bsubu(js,:,0))
-     2   + bsupv1(:)*(bsubv(js+1,:,0) - bsubv(js,:,0)))
-     3   + (pres(js+1) - pres(js))*ohs*jxb(:)
+         brho(js,:) = bsupu1(:)*dbsubu_ds(js,:)
+     &              + bsupv1(:)*dbsubv_ds(js,:)
+     &              + (pres(js+1) - pres(js))*ohs*jxb(:)
 #ifdef _ANIMEC
 !WAC Last two lines of brho contain hot particle parallel pressure gradients
      4   + ohs*((pres(js+1)*phot(js+1) - pres(js)*phot(js)) * pp2(js,:)
@@ -493,17 +532,20 @@
          END DO
 
          IF (lasym) THEN
-!           EXTEND TO FULL (ntheta3) u-GRID
+!  Extend solved B_s and its derivatives on this surface to ntheta3.
             bs1 => bsubs(js,:)
             CALL fext_fft (bs1, bsubs_a, bsubs_s)
+            bsubs_s(:nznt1) = bsubsu(js,:nznt1,0)
+            CALL fext_fft (bsubsu(js,:,0), bsubs_s(:nznt1),
+     &                     bsubsu(js,:nznt1,1))
+            bsubs_s(:nznt1) = bsubsv(js,:nznt1,0)
+            CALL fext_fft (bsubsv(js,:,0), bsubs_s(:nznt1),
+     &                     bsubsv(js,:nznt1,1))
          ELSE
             bsubs(js,:) = bsubs_s(:)
          END IF
 
       END DO correct_bsubs
-
-!     EXTEND bsubsu, bsubsv TO NTHETA3 MESH
-      IF (lasym) CALL fsym_invfft (bsubsu, bsubsv)
 
 !
 !     CHECK FORCE BALANCE: SQRT(g)*(bsupu*bsubsu + bsupv*bsubsv) = brho
@@ -534,11 +576,14 @@
       DEALLOCATE (bsubs_s, bsubs_a, bsubu_s,
      1            bsubu_a, bsubv_s, bsubv_a, stat=lk)
 
-!
-!     Compute end point values for bsubs
-!
-      bsubs(1,:)  = 2*bsubs(2,:)  - bsubs(3,:)
-      bsubs(ns,:) = 2*bsubs(ns,:) - bsubs(ns-1,:)
+!  Extrapolate endpoint values of full-grid B_s from the interior surfaces.
+      IF (ns .ge. 4) THEN
+         bsubs(1,:)  = 2*bsubs(2,:)    - bsubs(3,:)
+         bsubs(ns,:) = 2*bsubs(ns-1,:) - bsubs(ns-2,:)
+      ELSE
+         bsubs(1,:)  = bsubs(2,:)
+         bsubs(ns,:) = bsubs(2,:)
+      END IF
 !
 !     Now compute currents on the FULL radial mesh
 !     Here:
@@ -622,10 +667,8 @@
          kp2(:nznt)=p5*(kperpu**2*(guu(js+1:nrzt:ns) + guu(js:nrzt:ns))
      1          + 2*kperpu*kperpv*(guv(js+1:nrzt:ns) + guv(js:nrzt:ns))
      2          +       kperpv**2*(gvv(js+1:nrzt:ns) + gvv(js:nrzt:ns)))
-         itheta(js,:nznt) =  bsubsv(js,:nznt,0) - ohs*
-     1                      (bsubv(js+1,:nznt,0) - bsubv(js,:nznt,0))
-         izeta(js,:nznt)  = -bsubsu(js,:nznt,0) + ohs*
-     1                      (bsubu(js+1,:nznt,0) - bsubu(js,:nznt,0))
+         itheta(js,:nznt) =  bsubsv(js,:nznt,0) - dbsubv_ds(js,:nznt)
+         izeta(js,:nznt)  = -bsubsu(js,:nznt,0) + dbsubu_ds(js,:nznt)
          itheta(js,:nznt) = itheta(js,:nznt)/mu0
          izeta(js,:nznt)  = izeta(js,:nznt)/mu0
          sqrtg(:) = p5*(gsqrt(js,:) + gsqrt(js+1,:))
@@ -815,6 +858,204 @@ C                 lu (js,lz,lt ) =  lt
       CALL Mercier(gsqrt,bsq,bdotk,iotas,wint,r1,ru,rv,zu,zv,bsubu,
      1             vp,phips,pres,ns,nznt)
 
-      DEALLOCATE (bdotk, bsubuv, bsubvu, pprime, stat=j)
+      DEALLOCATE (bdotk, bsubuv, bsubvu, pprime, dbsubu_ds, dbsubv_ds,
+     &            stat=j)
 
       END SUBROUTINE jxbforce
+
+!-------------------------------------------------------------------------------
+!>  @brief Average half-grid B_s onto an interior full-grid surface.
+!>
+!>  Near a three-dimensional magnetic axis, odd poloidal harmonics of B_s expand
+!>  as c_-1/SQRT(s) + c_1*SQRT(s), so SQRT(s)*B_s_odd is linear in s to second
+!>  order. Decomposing B_s into even and odd poloidal parities via u -> u + pi
+!>  and weighting the odd part by SQRT(s) removes the O(1/SQRT(hs)) singularity
+!>  residual that an unweighted average leaves on the innermost surfaces.
+!>
+!>  @param[in]  bsubs_in   Half-grid B_s on the inner adjacent surface.
+!>  @param[in]  bsubs_out  Half-grid B_s on the outer adjacent surface.
+!>  @param[in]  sh0        SQRT(s) at the inner half-grid surface.
+!>  @param[in]  sh1        SQRT(s) at the outer half-grid surface.
+!>  @param[in]  sf         SQRT(s) at the target full-grid surface.
+!>  @param[in]  nzeta      Number of toroidal grid points.
+!>  @param[in]  ntheta1    Number of poloidal grid points over [0, 2*pi).
+!>  @param[in]  ntheta2    Number of poloidal grid points over [0, pi].
+!>  @param[in]  ntheta3    Number of stored poloidal grid points.
+!>  @param[in]  lasym      True when stellarator symmetry is not assumed.
+!>  @param[out] bsubs_full Full-grid B_s at the target surface.
+!-------------------------------------------------------------------------------
+      PURE SUBROUTINE bsubs_half_to_full(bsubs_in, bsubs_out, sh0, sh1,
+     &                                   sf, nzeta, ntheta1, ntheta2,
+     &                                   ntheta3, lasym, bsubs_full)
+      USE stel_kinds, ONLY: dp, rprec
+
+      IMPLICIT NONE
+
+!  Declare Arguments
+      INTEGER, INTENT(in) :: nzeta
+      INTEGER, INTENT(in) :: ntheta1
+      INTEGER, INTENT(in) :: ntheta2
+      INTEGER, INTENT(in) :: ntheta3
+      LOGICAL, INTENT(in) :: lasym
+      REAL(rprec), DIMENSION(nzeta*ntheta3), INTENT(in)  :: bsubs_in
+      REAL(rprec), DIMENSION(nzeta*ntheta3), INTENT(in)  :: bsubs_out
+      REAL(rprec), INTENT(in)                            :: sh0
+      REAL(rprec), INTENT(in)                            :: sh1
+      REAL(rprec), INTENT(in)                            :: sf
+      REAL(rprec), DIMENSION(nzeta*ntheta3), INTENT(out) :: bsubs_full
+
+!  Local Variables
+!>  Poloidal grid index.
+      INTEGER     :: j
+!>  Poloidal grid index shifted by pi (or reflected under symmetry).
+      INTEGER     :: j_sh
+!>  Toroidal grid index.
+      INTEGER     :: k
+!>  Toroidal grid index at the shifted or reflected point.
+      INTEGER     :: k_sh
+!>  Combined angular index of (k, j).
+      INTEGER     :: lk
+!>  Combined angular index of (k_sh, j_sh).
+      INTEGER     :: lk_sh
+!>  Parity factor mapping the stored partner point to (u + pi, v).
+      REAL(rprec) :: psign
+!>  Odd-m part of B_s on the inner half-grid surface.
+      REAL(rprec) :: odd_in
+!>  Odd-m part of B_s on the outer half-grid surface.
+      REAL(rprec) :: odd_out
+!>  Even-m part of B_s on the inner half-grid surface.
+      REAL(rprec) :: even_in
+!>  Even-m part of B_s on the outer half-grid surface.
+      REAL(rprec) :: even_out
+
+!  Local Parameters
+      REAL(rprec), PARAMETER :: p5 = 0.5_dp
+      REAL(rprec), PARAMETER :: one = 1.0_dp
+
+!  Start of executable code
+      DO j = 1, ntheta3
+         IF (lasym) THEN
+            j_sh = MOD(j - 1 + ntheta1/2, ntheta1) + 1
+         ELSE
+            j_sh = ntheta2 + 1 - j
+         END IF
+         DO k = 1, nzeta
+            IF (lasym) THEN
+               k_sh = k
+               psign = one
+            ELSE
+               k_sh = MOD(nzeta + 1 - k, nzeta) + 1
+               psign = -one
+            END IF
+            lk = k + nzeta*(j - 1)
+            lk_sh = k_sh + nzeta*(j_sh - 1)
+            odd_in = p5*(bsubs_in(lk) - psign*bsubs_in(lk_sh))
+            odd_out = p5*(bsubs_out(lk) - psign*bsubs_out(lk_sh))
+            even_in = bsubs_in(lk) - odd_in
+            even_out = bsubs_out(lk) - odd_out
+            bsubs_full(lk) = p5*(even_in + even_out)
+     &                     + p5*(sh0*odd_in + sh1*odd_out)/sf
+         END DO
+      END DO
+
+      END SUBROUTINE bsubs_half_to_full
+
+!-------------------------------------------------------------------------------
+!>  @brief Differentiate a half-grid covariant B component onto the full grid.
+!>
+!>  Odd poloidal harmonics of B_u and B_v vanish as SQRT(s) near the magnetic
+!>  axis. Differentiating B_odd/SQRT(s) linearly and applying the product rule
+!>  matches the spectral radial derivative used by Compute_Currents.
+!>
+!>  @param[in]  bsub_in  Half-grid B_u or B_v on the inner adjacent surface.
+!>  @param[in]  bsub_out Half-grid B_u or B_v on the outer adjacent surface.
+!>  @param[in]  sh0      SQRT(s) at the inner half-grid surface.
+!>  @param[in]  sh1      SQRT(s) at the outer half-grid surface.
+!>  @param[in]  sf       SQRT(s) at the target full-grid surface.
+!>  @param[in]  ohs      Reciprocal of the radial grid spacing 1/hs.
+!>  @param[in]  nzeta    Number of toroidal grid points.
+!>  @param[in]  ntheta1  Number of poloidal grid points over [0, 2*pi).
+!>  @param[in]  ntheta2  Number of poloidal grid points over [0, pi].
+!>  @param[in]  ntheta3  Number of stored poloidal grid points.
+!>  @param[in]  lasym    True when stellarator symmetry is not assumed.
+!>  @param[out] dbsub_ds Radial derivative on the target full-grid surface.
+!-------------------------------------------------------------------------------
+      PURE SUBROUTINE bsub_radial_deriv(bsub_in, bsub_out, sh0, sh1, sf,
+     &                                  ohs, nzeta, ntheta1, ntheta2,
+     &                                  ntheta3, lasym, dbsub_ds)
+      USE stel_kinds, ONLY: dp, rprec
+
+      IMPLICIT NONE
+
+!  Declare Arguments
+      INTEGER, INTENT(in) :: nzeta
+      INTEGER, INTENT(in) :: ntheta1
+      INTEGER, INTENT(in) :: ntheta2
+      INTEGER, INTENT(in) :: ntheta3
+      LOGICAL, INTENT(in) :: lasym
+      REAL(rprec), DIMENSION(nzeta*ntheta3), INTENT(in)  :: bsub_in
+      REAL(rprec), DIMENSION(nzeta*ntheta3), INTENT(in)  :: bsub_out
+      REAL(rprec), INTENT(in)                            :: sh0
+      REAL(rprec), INTENT(in)                            :: sh1
+      REAL(rprec), INTENT(in)                            :: sf
+      REAL(rprec), INTENT(in)                            :: ohs
+      REAL(rprec), DIMENSION(nzeta*ntheta3), INTENT(out) :: dbsub_ds
+
+!  Local Variables
+!>  Poloidal grid index.
+      INTEGER     :: j
+!>  Poloidal grid index shifted by pi (or reflected under symmetry).
+      INTEGER     :: j_sh
+!>  Toroidal grid index.
+      INTEGER     :: k
+!>  Toroidal grid index at the shifted or reflected point.
+      INTEGER     :: k_sh
+!>  Combined angular index of (k, j).
+      INTEGER     :: lk
+!>  Combined angular index of (k_sh, j_sh).
+      INTEGER     :: lk_sh
+!>  Odd-m part on the inner half-grid surface.
+      REAL(rprec) :: odd_in
+!>  Odd-m part on the outer half-grid surface.
+      REAL(rprec) :: odd_out
+!>  Even-m part on the inner half-grid surface.
+      REAL(rprec) :: even_in
+!>  Even-m part on the outer half-grid surface.
+      REAL(rprec) :: even_out
+!>  Regularized odd-m quotient odd_in/sh0.
+      REAL(rprec) :: q_in
+!>  Regularized odd-m quotient odd_out/sh1.
+      REAL(rprec) :: q_out
+
+!  Local Parameters
+      REAL(rprec), PARAMETER :: p5 = 0.5_dp
+      REAL(rprec), PARAMETER :: p25 = 0.25_dp
+
+!  Start of executable code
+      DO j = 1, ntheta3
+         IF (lasym) THEN
+            j_sh = MOD(j - 1 + ntheta1/2, ntheta1) + 1
+         ELSE
+            j_sh = ntheta2 + 1 - j
+         END IF
+         DO k = 1, nzeta
+            IF (lasym) THEN
+               k_sh = k
+            ELSE
+               k_sh = MOD(nzeta + 1 - k, nzeta) + 1
+            END IF
+            lk = k + nzeta*(j - 1)
+            lk_sh = k_sh + nzeta*(j_sh - 1)
+            odd_in = p5*(bsub_in(lk) - bsub_in(lk_sh))
+            odd_out = p5*(bsub_out(lk) - bsub_out(lk_sh))
+            even_in = bsub_in(lk) - odd_in
+            even_out = bsub_out(lk) - odd_out
+            q_in = odd_in/sh0
+            q_out = odd_out/sh1
+            dbsub_ds(lk) = ohs*(even_out - even_in)
+     &                   + ohs*(q_out - q_in)*sf
+     &                   + p25*(q_in + q_out)/sf
+         END DO
+      END DO
+
+      END SUBROUTINE bsub_radial_deriv

@@ -27,6 +27,10 @@ C-----------------------------------------------
       REAL(rprec), ALLOCATABLE :: amatrix(:,:), save_matrix(:,:),
      1   brhs(:)
       LOGICAL :: lpior0
+!>  True when nzeta > 1 is even so n = nmax is a toroidal Nyquist mode.
+      LOGICAL :: l_nyq_tor
+!>  True when n is a toroidal endpoint mode (n = 0, or Nyquist n = nmax).
+      LOGICAL :: l_n_end
       EXTERNAL solver
 C-----------------------------------------------
 !
@@ -45,7 +49,8 @@ C-----------------------------------------------
       info = -3
       IF ((mmax+1 .ne. ntheta2) .or. (nmax .ne. nzeta/2)) RETURN
 
-      nmax1 = MAX(0,nmax-1)
+      l_nyq_tor = (nzeta .gt. 1 .and. MOD(nzeta, 2) .eq. 0)
+      nmax1 = MAX(0, nzeta - nmax - 1)
       itotal = ntheta3*nzeta
       IF (.not.lasym) itotal = itotal - 2*nmax1
       ALLOCATE (amatrix(itotal, itotal),
@@ -73,7 +78,6 @@ C-----------------------------------------------
             DO m = 0, mmax
                DO n = 0, nmax
                   IF (mntot .ge. itotal) EXIT
-                  IF (m.eq.0 .and. n.eq.0 .and. lasym) CYCLE
                   mntot = mntot+1
                   ccmn = cosmu(i,m)*cosnv(j,n)
                   ssmn = sinmu(i,m)*sinnv(j,n)
@@ -81,7 +85,8 @@ C-----------------------------------------------
                   dn = n * bsupv(j,i) * nfp
                   termsc = dm*ccmn - dn*ssmn
                   termcs =-dm*ssmn + dn*ccmn
-                  IF (n.eq.0 .or. n.eq.nmax) THEN
+                  l_n_end = (n .eq. 0 .or. (l_nyq_tor .and. n.eq.nmax))
+                  IF (l_n_end) THEN
                      IF (m .gt. 0) THEN
                         amatrix(ijtot,mntot) = termsc     !!ONLY bsc != 0 for n=0, nmax1
                      ELSE IF (n .eq. 0) THEN
@@ -98,7 +103,9 @@ C-----------------------------------------------
                   END IF
 
                   IF (.not.lasym) CYCLE
-                  IF (m.eq.0 .and. (n.eq.0 .or. n.eq.nmax)) CYCLE
+                  IF ((m .eq. 0 .or. m .eq. mmax) .and. l_n_end) THEN
+                     CYCLE
+                  END IF
 
                   IF (mntot .ge. itotal) EXIT
                   mntot = mntot+1
@@ -107,8 +114,7 @@ C-----------------------------------------------
                   termcc =-dm*scmn - dn*csmn
                   termss = dm*csmn + dn*scmn
 
-                  IF ((n.eq.0 .or. n.eq.nmax) .or.
-     1                (m.eq.0 .or. m.eq.mmax)) THEN
+                  IF (l_n_end .or. (m .eq. 0 .or. m .eq. mmax)) THEN
                       amatrix(ijtot,mntot) = termcc    !!ONLY bcc != 0 for m=0 or mmax
                   ELSE
                      amatrix(ijtot,mntot) = termcc
@@ -164,9 +170,9 @@ C-----------------------------------------------
       DO m = 0, mmax
          DO n = 0, nmax
             IF (mntot .ge. itotal) EXIT
-            IF (m.eq.0 .and. n.eq.0 .and. lasym) CYCLE
             mntot = mntot+1
-            IF (n.eq.0 .or. n.eq.nmax) THEN
+            l_n_end = (n .eq. 0 .or. (l_nyq_tor .and. n .eq. nmax))
+            IF (l_n_end) THEN
                IF (m .gt. 0) THEN
                   bsubsmn(m,n,0) = brhs(mntot)
                ELSE IF (n .eq. 0) THEN
@@ -183,12 +189,13 @@ C-----------------------------------------------
             END IF
 
             IF (.not.lasym) CYCLE
-            IF (m.eq.0 .and. (n.eq.0 .or. n.eq.nmax)) CYCLE
+            IF ((m .eq. 0 .or. m .eq. mmax) .and. l_n_end) THEN
+               CYCLE
+            END IF
             IF (mntot .ge. itotal) EXIT
             mntot = mntot+1
 
-            IF ((n.eq.0 .or. n.eq.nmax) .or.
-     1          (m.eq.0 .or. m.eq.mmax)) THEN
+            IF (l_n_end .or. (m .eq. 0 .or. m .eq. mmax)) THEN
                bsubsmn(m,n,1) = brhs(mntot)
             ELSE
                bsubsmn(m,n,1) = brhs(mntot)
