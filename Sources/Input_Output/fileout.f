@@ -6,7 +6,7 @@
       USE xstuff, ONLY: xc, gc, xsave, scalxc
       USE vmec_main, ONLY: vp, iotas, phips, chips, mass, icurv
       USE vmec_main, ONLY: ireflect, nznt, phipf, specw, sp, sm
-      USE vmec_params, ONLY: uminus, output_flag
+      USE vmec_params, ONLY: uminus, output_flag, cleanup_flag
       USE realspace, ONLY: phip, sqrts, shalf, wint
       USE realspace, ONLY: pphip, psqrts, pshalf, pwint
       USE vacmod, ONLY: bsqvac, brv, bphiv, bzv, nv, nuv3,
@@ -113,8 +113,11 @@ C-----------------------------------------------
 !      ORIGPARVMEC=PARVMEC
 !      PARVMEC=.FALSE.
       IF (grank .EQ. 0) THEN
-         CALL fileout(iseq, ictrl_flag, ier_flag, lscreen) 
-      ENDIF
+         CALL fileout(iseq, ictrl_flag, ier_flag, lscreen)
+      ELSE
+         CALL fileout(iseq, IAND(ictrl_flag, cleanup_flag), ier_flag,
+     &                .FALSE.)
+      END IF
       !CALL MPI_Barrier(NS_COMM, MPI_ERR) !SAL 070719
       CALL second0(tfileoff)
       fileout_time = fileout_time + (tfileoff-tfileon)
@@ -137,6 +140,7 @@ C-----------------------------------------------
       USE angle_constraints, ONLY: free_multipliers, getrz
 #endif
       USE parallel_include_module
+      USE parallel_vmec_module, ONLY: FinalizeSurfaceComm
 
       IMPLICIT NONE
 C-----------------------------------------------
@@ -317,19 +321,40 @@ C-----------------------------------------------
      &   jmin3, mscale, nscale, uminus, stat=istat1)
       IF (istat1 .ne. 0) PRINT *, Warning // "#2"
 
-      IF (ALLOCATED(tanu))
-     &   DEALLOCATE(tanu, tanv, sinper, cosper, sinuv, cosuv, sinu,
+      IF (ALLOCATED(tanu)) THEN
+         DEALLOCATE(tanu, tanv, sinper, cosper, sinuv, cosuv, sinu,
      &              cosu, sinv, cosv, sinui, cosui, cmns, csign, sinu1,
      &              cosu1, sinv1, cosv1, imirr, xmpot, xnpot,
      &              stat=istat1)
-      IF (istat1 .ne. 0) PRINT *, Warning // "#3"
+         IF (istat1 .ne. 0) THEN
+            PRINT *, Warning // "#3"
+         END IF
+      END IF
+      IF (ALLOCATED(sinmni)) THEN
+         DEALLOCATE(sinmni, cosmni, stat=istat1)
+      END IF
+      IF (ALLOCATED(counts_vac)) THEN
+         DEALLOCATE(counts_vac, disps_vac, stat=istat1)
+      END IF
+      nsub_axis = 0
 
       CALL free_mem_funct3d
-      CALL free_mem_ns (lreset_xc)
+      IF (PARVMEC) THEN
+         CALL free_mem_funct3d_par
+      END IF
+      CALL free_mem_ns(lreset_xc)
+      IF (PARVMEC) THEN
+         CALL free_mem_ns_par(lreset_xc)
+      END IF
       CALL free_mem_nunv
       CALL free_persistent_mem
+      IF (PARVMEC .AND. NS_RESLTN .GE. 1) THEN
+         CALL FinalizeSurfaceComm(NS_COMM)
+      END IF
 
-      CALL close_all_files
+      IF (grank .EQ. 0) THEN
+         CALL close_all_files
+      END IF
 
       END SUBROUTINE fileout
 !------------------------------------------------

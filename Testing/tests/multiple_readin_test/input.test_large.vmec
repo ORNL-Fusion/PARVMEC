@@ -1,0 +1,40 @@
+&INDATA
+
+! VMEC execution parameters.
+LFORBAL = F,
+LFREEB = F,
+DELT = 0.9,
+TCON0 = 1.0,
+NFP = 3,
+NS_ARRAY = 9, 15,
+FTOL_ARRAY = 1.0E-12, 1.0E-16,
+NITER_ARRAY = 5000, 8000,
+NSTEP = 200,
+NTOR = 2,
+MPOL = 5,
+NTHETA = 20,
+NZETA = 16,
+LASYM = F,
+
+! Fitting parameters.
+GAMMA = 0.0,
+PHIEDGE = 0.15,
+BLOAT = 1.0,
+
+! Initial position.
+RAXIS_CC = 1.50, 0.06, 0.00,
+ZAXIS_CS = 0.00, -0.05, 0.00,
+RBC(0,0) = 1.50, ZBS(0,0) = 0.00,
+RBC(1,0) = 0.06, ZBS(1,0) = -0.05,
+RBC(0,1) = 0.30, ZBS(0,1) = 0.32,
+RBC(1,1) = 0.03, ZBS(1,1) = -0.03,
+
+! Rotational transform and pressure parameters.
+NCURR = 0,
+PIOTA_TYPE = 'power_series',
+AI = 0.41, 0.15,
+PRES_SCALE = 500.0,
+PMASS_TYPE = 'power_series',
+AM = 1.0, -2.0, 1.0,
+/
+&END
