@@ -1,4 +1,5 @@
 add_subdirectory (fixed_boundary_test)
+add_subdirectory (jacobian_retry_test)
 add_subdirectory (free_boundary_test)
 add_subdirectory (filament_test)
 add_subdirectory (niter_test)

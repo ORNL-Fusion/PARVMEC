@@ -284,17 +284,27 @@ C-----------------------------------------------
 
       ns_min = 3
 
-      num_grids = multi_ns_grid
-      IF(.NOT.ALLOCATED(grid_procs)) THEN
-         ALLOCATE(grid_procs(num_grids))
-         ALLOCATE(grid_size(num_grids))
-         ALLOCATE(grid_time(num_grids))
-         ALLOCATE(f3d_time(num_grids))
-         ALLOCATE(f3d_num(num_grids))
-         IF (lfreeb) ALLOCATE(vgrid_time(num_grids))
+      num_grids = multi_ns_grid + jacob_off
+      IF (ALLOCATED(grid_procs)) THEN
+         DEALLOCATE(grid_procs, grid_size, grid_time, f3d_time, f3d_num)
       END IF
-
-      f3d_time = 0; f3d_num=0
+      IF (ALLOCATED(vgrid_time)) THEN
+         DEALLOCATE(vgrid_time)
+      END IF
+      ALLOCATE(grid_procs(num_grids))
+      ALLOCATE(grid_size(num_grids))
+      ALLOCATE(grid_time(num_grids))
+      ALLOCATE(f3d_time(num_grids))
+      ALLOCATE(f3d_num(num_grids))
+      grid_procs = 0
+      grid_size = 0
+      grid_time = 0
+      f3d_time = 0
+      f3d_num = 0
+      IF (lfreeb) THEN
+         ALLOCATE(vgrid_time(num_grids))
+         vgrid_time = 0
+      END IF
       blklength = (ntor + 1)*(mpol1 + 1)
       !BEGIN - Main loop that will be parallelized - SKS
       grid_id = 1
@@ -360,7 +370,8 @@ C-----------------------------------------------
             niter = numsteps + iter2 - 1
          END IF
 
-         CALL eqsolve (ier_flag, lscreen)
+         CALL eqsolve(ier_flag, lscreen)
+         CALL Finalize_bst(.FALSE.)
 
          IF (numsteps .GT. 0) THEN
             niter = niter_store
@@ -368,8 +379,12 @@ C-----------------------------------------------
 
          IF (ier_flag .ne. norm_term_flag       .and.
      &       ier_flag .ne. successful_term_flag .and.
-     &       ier_flag .ne. more_iter_flag) EXIT
-         IF (numsteps .GT. 0 .or. ns_index .GT. 0) EXIT
+     &       ier_flag .ne. more_iter_flag) THEN
+            EXIT
+         END IF
+         IF (numsteps .GT. 0 .or. ns_index .GT. 0) THEN
+            EXIT
+         END IF
 
 !
 ! give up if it refuses to converge, M.Drevlak
@@ -386,7 +401,6 @@ C-----------------------------------------------
             EXIT
          END IF
 
-         CALL Finalize_bst(.FALSE.)
          CALL second0(gridtoff)
          grid_time(grid_id) = gridtoff - gridton
          IF (lfreeb) THEN
