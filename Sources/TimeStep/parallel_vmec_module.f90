@@ -337,8 +337,10 @@ INTEGER, INTENT(IN) :: ns, nzeta, ntheta3
     
     INTEGER :: activeranks
     INTEGER :: i
-    IF(.NOT.ALLOCATED(ntblkrcounts)) ALLOCATE(ntblkrcounts(activeranks))
-    IF(.NOT.ALLOCATED(ntblkdisp))    ALLOCATE(ntblkdisp(activeranks))
+    IF (ALLOCATED(ntblkrcounts)) THEN
+       DEALLOCATE(ntblkrcounts, ntblkdisp)
+    END IF
+    ALLOCATE(ntblkrcounts(activeranks), ntblkdisp(activeranks))
     DO i = 1, activeranks
        ntblkrcounts(i) = (trglob_arr(i) - tlglob_arr(i) + 1)*ntmaxblocksize
     END DO
@@ -357,8 +359,10 @@ INTEGER, INTENT(IN) :: ns, nzeta, ntheta3
     
     INTEGER :: activeranks
     INTEGER :: i
-    IF(.NOT.ALLOCATED(blkrcounts)) ALLOCATE(blkrcounts(activeranks))
-    IF(.NOT.ALLOCATED(blkdisp))    ALLOCATE(blkdisp(activeranks))
+    IF (ALLOCATED(blkrcounts)) THEN
+       DEALLOCATE(blkrcounts, blkdisp)
+    END IF
+    ALLOCATE(blkrcounts(activeranks), blkdisp(activeranks))
     DO i = 1, activeranks
        blkrcounts(i) = (trglob_arr(i) - tlglob_arr(i) + 1)*blocksize
     END DO
@@ -377,8 +381,10 @@ INTEGER, INTENT(IN) :: ns, nzeta, ntheta3
 
     INTEGER :: activeranks
     INTEGER :: i
-    IF(.NOT.ALLOCATED(nsrcounts)) ALLOCATE(nsrcounts(activeranks))
-    IF(.NOT.ALLOCATED(nsdisp))    ALLOCATE(nsdisp(activeranks))
+    IF (ALLOCATED(nsrcounts)) THEN
+       DEALLOCATE(nsrcounts, nsdisp)
+    END IF
+    ALLOCATE(nsrcounts(activeranks), nsdisp(activeranks))
     DO i = 1, activeranks
        nsrcounts(i) = (trglob_arr(i) - tlglob_arr(i) + 1)
     END DO
@@ -515,9 +521,10 @@ INTEGER, INTENT(IN) :: ns, nzeta, ntheta3
     INTEGER, ALLOCATABLE, DIMENSION(:) :: localpart
     INTEGER                            :: i, smallpart, largepart
 
-    IF (.NOT.ALLOCATED(nuv3min_arr)) THEN
-       ALLOCATE(nuv3min_arr(vnranks), nuv3max_arr(vnranks))
+    IF (ALLOCATED(nuv3min_arr)) THEN
+       DEALLOCATE(nuv3min_arr, nuv3max_arr)
     END IF
+    ALLOCATE(nuv3min_arr(vnranks), nuv3max_arr(vnranks))
 
     smallpart = par_nuv3/vnranks
     largepart = smallpart

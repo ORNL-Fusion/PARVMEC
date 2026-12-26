@@ -1,7 +1,7 @@
       SUBROUTINE fixaray
       USE vmec_main, p5 => cp5
       USE vmec_params, ONLY: jmin2, mscale, nscale,
-     &                       mnyq, nnyq, signgs
+     &                       mnyq, nnyq, signgs, uminus
 #ifdef _HBANGLE
       USE angle_constraints, ONLY: init_multipliers
 #endif
@@ -36,6 +36,18 @@ C-----------------------------------------------
       nnyq = MAX(0, 2*nnyq0, 2*ntor)
 
       mnmax_nyq = nnyq/2 + 1 + mnyq*(nnyq + 1)/2
+
+      IF (ALLOCATED(cosmu)) THEN
+         DEALLOCATE(cosmu, sinmu, cosmum, sinmum, cosmui, cosmumi,
+     &              cosmui3, cosmumi3, sinmui, sinmumi, cosnv, sinnv,
+     &              cosnvn, sinnvn, cos01, sin01)
+      END IF
+      IF (ALLOCATED(xm)) THEN
+         DEALLOCATE(xm, xn, ixm, jmin3, xm_nyq, xn_nyq, mscale, nscale)
+      END IF
+      IF (ALLOCATED(uminus)) THEN
+         DEALLOCATE(uminus)
+      END IF
 
       ALLOCATE(cosmu(ntheta3,0:mnyq),  sinmu(ntheta3,0:mnyq),
      1         cosmum(ntheta3,0:mnyq), sinmum(ntheta3,0:mnyq),

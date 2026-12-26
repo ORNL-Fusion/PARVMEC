@@ -1,17 +1,56 @@
       SUBROUTINE vsetup (iseq_count)
       USE vmec_main
       USE vacmod
+      USE vac_persistent
       USE realspace
-      USE mgrid_mod, ONLY: nbcoil_max, nlim_max, nextcur, mgrid_mode
+      USE mgrid_mod, ONLY: nbcoil_max, nlim_max, nextcur, mgrid_mode,
+     &                     free_mgrid
       USE gmres_mod, ONLY: nfcn
+      USE parallel_include_module, ONLY: PARVMEC, NS_COMM, NS_RESLTN,
+     &                                   grid_procs, grid_size,
+     &                                   grid_time, f3d_time, f3d_num,
+     &                                   vgrid_time, counts_vac,
+     &                                   disps_vac
+      USE parallel_vmec_module, ONLY: FinalizeSurfaceComm
+      USE blocktridiagonalsolver_bst, ONLY: Finalize_bst, selement
 
       IMPLICIT NONE
 !-----------------------------------------------
 !   D u m m y   A r g u m e n t s
 !C-----------------------------------------------
       INTEGER, INTENT(IN) :: iseq_count
+      INTEGER             :: istat
 !      REAL(dp)            :: vseton, vsetoff
 C-----------------------------------------------
+      IF (PARVMEC) THEN
+         IF (ALLOCATED(selement)) THEN
+            CALL Finalize_bst(.FALSE.)
+         END IF
+         IF (NS_RESLTN .GE. 1) THEN
+            CALL FinalizeSurfaceComm(NS_COMM)
+         END IF
+      END IF
+      IF (ALLOCATED(grid_procs)) THEN
+         DEALLOCATE(grid_procs, grid_size, grid_time, f3d_time, f3d_num)
+      END IF
+      IF (ALLOCATED(vgrid_time)) THEN
+         DEALLOCATE(vgrid_time)
+      END IF
+      IF (ALLOCATED(tanu)) THEN
+         DEALLOCATE(tanu, tanv, sinper, cosper, sinuv, cosuv, sinu,
+     &              cosu, sinv, cosv, sinui, cosui, cmns, csign, sinu1,
+     &              cosu1, sinv1, cosv1, imirr, xmpot, xnpot)
+      END IF
+      IF (ALLOCATED(sinmni)) THEN
+         DEALLOCATE(sinmni, cosmni)
+      END IF
+      IF (ALLOCATED(counts_vac)) THEN
+         DEALLOCATE(counts_vac, disps_vac)
+      END IF
+      nsub_axis = 0
+      CALL free_mgrid(istat)
+      nbcoil_max = 0
+      nlim_max = 0
 !
 !     Reset default initial values
 !

@@ -13,13 +13,14 @@ C-----------------------------------------------
       LOGICAL, INTENT(in) :: lreset
 
 C-----------------------------------------------
-      IF (ALLOCATED(pshalf))  DEALLOCATE(pshalf)
-      IF (ALLOCATED(psqrts))  DEALLOCATE(psqrts)
-      IF (ALLOCATED(pwint))   DEALLOCATE(pwint)
-      IF (ALLOCATED(pfaclam)) DEALLOCATE(pfaclam)
-      IF (ALLOCATED(pchip))   DEALLOCATE(pchip)
-      IF (ALLOCATED(pphip))   DEALLOCATE(pphip)
-      IF (ALLOCATED(pfaclam)) DEALLOCATE(pfaclam)
+      IF (ALLOCATED(pshalf))       DEALLOCATE(pshalf)
+      IF (ALLOCATED(psqrts))       DEALLOCATE(psqrts)
+      IF (ALLOCATED(pwint))        DEALLOCATE(pwint)
+      IF (ALLOCATED(pwint_ns))     DEALLOCATE(pwint_ns)
+      IF (ALLOCATED(ireflect_par)) DEALLOCATE(ireflect_par)
+      IF (ALLOCATED(pchip))        DEALLOCATE(pchip)
+      IF (ALLOCATED(pphip))        DEALLOCATE(pphip)
+      IF (ALLOCATED(pfaclam))      DEALLOCATE(pfaclam)
 
       IF (ALLOCATED(pxc)     .and. lreset) DEALLOCATE(pxc)
       IF (ALLOCATED(pscalxc) .and. lreset) DEALLOCATE (pscalxc)
