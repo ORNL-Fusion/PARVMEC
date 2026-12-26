@@ -18,6 +18,14 @@ C-----------------------------------------------
       INTEGER, PRIVATE, ALLOCATABLE :: ipiv_blk(:,:)
       INTEGER, PRIVATE :: mblk_size
       INTEGER, PRIVATE :: mystart(3), myend(3) 
+!>  Radial grid size from the previous blocktridiagonalsolver setup.
+      INTEGER, PRIVATE :: prev_ns = -1
+!>  Block dimension from the previous blocktridiagonalsolver setup.
+      INTEGER, PRIVATE :: prev_mblk = -1
+!>  First local radial row from the previous blocktridiagonalsolver setup.
+      INTEGER, PRIVATE :: prev_tl = -1
+!>  Last local radial row from the previous blocktridiagonalsolver setup.
+      INTEGER, PRIVATE :: prev_tr = -1
       LOGICAL, PRIVATE :: FIRSTPASS=.TRUE.
       REAL(sp),PRIVATE, ALLOCATABLE, DIMENSION(:,:,:,:,:,:,:) :: 
      1    block_diag, block_plus, block_mins,
@@ -28,11 +36,13 @@ C-----------------------------------------------
       REAL(dp), PRIVATE, DIMENSION(:,:,:,:), ALLOCATABLE :: gc_save
       REAL(dp) :: ctor_prec2d
       INTEGER :: ictrl_prec2d
-      LOGICAL :: lHess_exact = .TRUE.,  !FALSE -> FASTER, LESS ACCURATE VACUUM CALCULATION OF HESSIAN
-     1           l_backslv = .FALSE.,
-     2           l_comp_prec2D = .TRUE., 
-     3           l_edge  = .FALSE.,                !=T IF EDGE PERTURBED
-     4           edge_mesh(3)
+      LOGICAL :: lHess_exact = .FALSE.
+      LOGICAL :: l_backslv = .FALSE.
+      LOGICAL :: l_comp_prec2D = .TRUE.
+!>  True after the one-shot free-boundary 2D Hessian refresh has run.
+      LOGICAL :: l_prec2d_refreshed = .FALSE.
+      LOGICAL :: l_edge = .FALSE.
+      LOGICAL, DIMENSION(3) :: edge_mesh
 
       LOGICAL, PARAMETER, PRIVATE :: lscreen = .FALSE.
       INTEGER, PARAMETER, PRIVATE :: jstart(3) = (/1,2,3/)
@@ -246,6 +256,7 @@ C-----------------------------------------------
       IF (istat .NE. 0) THEN
          STOP 'Allocation error in block_precond before gather'
       END IF
+      solvec = zero
 
       DO globrow=tlglob, trglob
          CALL GetSolutionVector (globrow,solvec(:,globrow))
@@ -415,8 +426,8 @@ C-----------------------------------------------
 
       SUBROUTINE sweep3_blocks_par(xc, xcdot, gc)
       USE vmec_main, ONLY: ncurr, r01, z01, lthreed, chips, delt0r
-      USE blocktridiagonalsolver, ONLY: Initialize, SetBlockRowCol
-      USE blocktridiagonalsolver, ONLY: WriteBlocks
+      USE blocktridiagonalsolver, ONLY: Initialize, Finalize,
+     &                                  SetBlockRowCol, WriteBlocks
       USE parallel_vmec_module, ONLY: MPI_STAT
 C-----------------------------------------------
 C   D u m m y   A r g u m e n t s
@@ -471,18 +482,31 @@ C-----------------------------------------------
 
       nsmin = t1lglob
       nsmax = t1rglob
-      xcdot(:,:,nsmin:nsmax,:) = 0
+      IF (lactive) THEN
+         xcdot(:,:,nsmin:nsmax,:) = 0
+      END IF
 !      PRINT *,'rank: ', rank,' vrank: ', vrank,' nsmin: ',nsmin,
 !     1        ' nsmax: ', nsmax
 
-      IF (FIRSTPASS) THEN
+      mblk_size = (ntor + 1)*(mpol1 + 1)*3*ntmax
+      IF (mblk_size .NE. ntmaxblocksize) THEN
+         STOP 'wrong mblk_size in precon2d!'
+      END IF
+      IF (FIRSTPASS .OR. ns .NE. prev_ns .OR.
+     &    mblk_size .NE. prev_mblk .OR.
+     &    tlglob .NE. prev_tl .OR. trglob .NE. prev_tr) THEN
+         IF (.NOT. FIRSTPASS .AND. lactive) THEN
+            CALL Finalize(.FALSE.)
+         END IF
          edge_mesh = .FALSE.
          FIRSTPASS = .FALSE.
-         mblk_size = (ntor + 1)*(mpol1 + 1)*3*ntmax
-         IF (mblk_size .NE. ntmaxblocksize) THEN
-            STOP 'wrong mblk_size in precon2d!'
+         prev_ns = ns
+         prev_mblk = mblk_size
+         prev_tl = tlglob
+         prev_tr = trglob
+         IF (lactive) THEN
+            CALL Initialize(.FALSE., ns, mblk_size)
          END IF
-         CALL Initialize(.FALSE.,ns,mblk_size)
          myend = nsmax
 !Align starting pt in (nsmin,nsmax)
          DO mesh = 1, 3
@@ -491,7 +515,7 @@ C-----------------------------------------------
                icol = icol + 3
             END IF
             mystart(mesh) = nsmin + icol
-            IF (MOD(jstart(mesh) - ns, 3) .EQ. 0) THEN     ! .AND. nsmax.EQ.ns)
+            IF (MOD(jstart(mesh) - ns, 3) .EQ. 0) THEN
                edge_mesh(mesh) = .TRUE.
             END IF
          END DO
@@ -512,16 +536,23 @@ C-----------------------------------------------
          right = MPI_PROC_NULL
       END IF
 
-      CALL PadSides(xc)
-      CALL PadSides(gc)
-      CALL PadSides(xcdot)
+      IF (lactive) THEN
+         CALL PadSides(xc)
+         CALL PadSides(gc)
+         CALL PadSides(xcdot)
+      END IF
 
       CALL restart_iter(delt0r)
-      gc_save(:,:,nsmin:nsmax,:) = gc(:,:,nsmin:nsmax,:) 
+      IF (lactive) THEN
+         gc_save(:,:,nsmin:nsmax,:) = gc(:,:,nsmin:nsmax,:)
+      END IF
       ictrl_prec2d = 3                 !Signals funct3d that preconditioner is being computed
 
-      CALL MPI_COMM_SIZE(NS_COMM,lastrank,MPI_ERR)
-      lastrank = lastrank - 1
+      lastrank = 0
+      IF (lactive) THEN
+         CALL MPI_COMM_SIZE(NS_COMM,lastrank,MPI_ERR)
+         lastrank = lastrank - 1
+      END IF
 !
 !     FIRST DO R00 JOG TO LOAD DIAG_VAL ARRAY (DO NOT RELY ON IT BEING THE FIRST JOG)
 !
@@ -533,18 +564,25 @@ C-----------------------------------------------
       ntype_2d = rcc
 #endif
 !     APPLY JOG
-      hj = eps * MAX(ABS(r01(ns)), ABS(z01(ns)))
-      IF (nranks .GT. 1) THEN
+      hj = zero
+      IF (lactive) THEN
+         hj = eps * MAX(ABS(r01(ns)), ABS(z01(ns)))
+      END IF
+      IF (lactive .AND. nranks .GT. 1) THEN
          CALL MPI_BCAST(hj,1,MPI_REAL8,lastrank,NS_COMM,MPI_ERR)
-         CALL MPI_BCAST(edge_mesh,3,MPI_LOGICAL,lastrank,NS_COMM,              &
+         CALL MPI_BCAST(edge_mesh,3,MPI_LOGICAL,lastrank,NS_COMM,
      &                  MPI_ERR)
       END IF
-      DO js = mystart(1), myend(1), 3
-         xcdot(n_2d,m_2d,js,ntype_2d) = hj
-      END DO
+      IF (lactive) THEN
+         DO js = mystart(1), myend(1), 3
+            xcdot(n_2d,m_2d,js,ntype_2d) = hj
+         END DO
+      END IF
 
       istat = 0
-      CALL funct3d_par (lscreen, istat)
+      l_edge = edge_mesh(1)
+      CALL funct3d_par(lscreen, istat)
+      l_edge = .FALSE.
 
       LACTIVE0: IF (lactive) THEN
          IF (nranks .GT. 1) THEN
@@ -562,15 +600,21 @@ C-----------------------------------------------
 
          IF (nranks .GT. 1) THEN
             icol = 0
-            IF (trglob_arr(1) .LT. 4) THEN
-               icol = 1
-            END IF
+            DO mesh = 1, nranks
+               IF (tlglob_arr(mesh) .LE. 4 .AND.
+     &             4 .LE. trglob_arr(mesh)) THEN
+                  icol = mesh - 1
+               END IF
+            END DO
             CALL MPI_BCAST(diag_val(4), 1, MPI_REAL8, icol, NS_COMM,
      &                     MPI_ERR)
             icol = nranks - 1
-            IF (tlglob_arr(nranks) .GT. ns - 3) THEN
-               icol = nranks-2
-            END IF
+            DO mesh = 1, nranks
+               IF (tlglob_arr(mesh) .LE. ns - 3 .AND.
+     &             ns - 3 .LE. trglob_arr(mesh)) THEN
+                  icol = mesh - 1
+               END IF
+            END DO
             CALL MPI_BCAST(diag_val(ns - 3), 1, MPI_REAL8, icol,
      &                     NS_COMM, MPI_ERR)
          END IF
@@ -690,8 +734,18 @@ C-----------------------------------------------
 
 !Levenberg-like offset - do NOT apply here if applied in colscaling routine
                            IF (ntype_2d .GE. lamtype) THEN
-                              DataItem(n_2d,m_2d,ntype_2d) =
+                              IF (lfreeb .AND. js .EQ. ns .AND.
+     &                            n_2d .GT. 0 .AND.
+     &                            m_2d .EQ. mpol1) THEN
+                                 DataItem(n_2d,m_2d,ntype_2d) =
+     &                              1.20_dp*DataItem(n_2d,m_2d,ntype_2d)
+                              ELSE IF (lfreeb .AND. js .EQ. ns) THEN
+                                 DataItem(n_2d,m_2d,ntype_2d) =
+     &                              1.05_dp*DataItem(n_2d,m_2d,ntype_2d)
+                              ELSE
+                                 DataItem(n_2d,m_2d,ntype_2d) =
      &                           1.0001_dp*DataItem(n_2d,m_2d,ntype_2d)
+                              END IF
                            END IF
 
                            IF (DataItem(n_2d,m_2d,
@@ -871,7 +925,7 @@ C-----------------------------------------------
 
       CALL second0(time_off)
       WRITE (6,1001) time_off - time_on
-      WRITE (6,1001) nthreed
+      WRITE (nthreed,1001) time_off - time_on
 
 !     SAVE ORIGINAL (UNFACTORED) BLOCKS FOR CHECKING INVERSE
 !     IN L_BACKSLV=TRUE LOOP IN BLOCK_PRECOND
@@ -1009,12 +1063,17 @@ C-----------------------------------------------
       END DO
 
 !     APPLY JOG
-      hj = eps * MAX(ABS(r01(ns)), ABS(z01(ns)))
+      hj = zero
+      IF (lactive) THEN
+         hj = eps * MAX(ABS(r01(ns)), ABS(z01(ns)))
+      END IF
       DO js = jstart(1), ns, 3
          xcdot(js,n_2d,m_2d,ntype_2d) = hj
       END DO
 
-      CALL funct3d (lscreen, istat)
+      l_edge = edge_mesh(1)
+      CALL funct3d(lscreen, istat)
+      l_edge = .FALSE.
       IF (istat .NE. 0) THEN
          STOP 'Error computing Hessian jog!'
       END IF
@@ -1124,8 +1183,18 @@ C-----------------------------------------------
 
 !Levenberg-like offset - do NOT apply here if applied in colscaling routine
                      IF (ntype_2d .GE. lamtype) THEN
-                        DataItem(n_2d,m_2d,ntype_2d) =
-     &                     1.0001_dp*DataItem(n_2d,m_2d,ntype_2d)
+                        IF (lfreeb .AND. js .EQ. ns .AND.
+     &                      n_2d .GT. 0 .AND.
+     &                      m_2d .EQ. mpol1) THEN
+                           DataItem(n_2d,m_2d,ntype_2d) =
+     &                        1.20_dp*DataItem(n_2d,m_2d,ntype_2d)
+                        ELSE IF (lfreeb .AND. js .EQ. ns) THEN
+                           DataItem(n_2d,m_2d,ntype_2d) =
+     &                        1.05_dp*DataItem(n_2d,m_2d,ntype_2d)
+                        ELSE
+                           DataItem(n_2d,m_2d,ntype_2d) =
+     &                        1.0001_dp*DataItem(n_2d,m_2d,ntype_2d)
+                        END IF
                      END IF
 
                      IF (lswap2disk) THEN

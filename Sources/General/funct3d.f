@@ -8,6 +8,7 @@
       USE xstuff
       USE timer_sub
       USE precon2d, ONLY: ictrl_prec2d, lHess_exact, l_edge
+      USE gmres_mod, ONLY: lqmr
       USE vparams, ONLY: twopi
       USE totzsp_mod
       USE tomnsp_mod
@@ -226,21 +227,26 @@ C-----------------------------------------------
 !
 !           lHess_exact = .FALSE.
 
-            IF (ictrl_prec2d .NE. 0) THEN
-               IF (lHess_exact .OR. ictrl_prec2d.EQ.2) THEN        !Accurate Hessian
+            IF (ictrl_prec2d .GE. 2) THEN
+               IF (lHess_exact .OR. ictrl_prec2d .EQ. 2) THEN
                   ivacskip = 0
                ELSE
-                  ivacskip = 1                                     !Fast vacuum calculation used to compute Hessian
-               ENDIF
-            ENDIF
+                  ivacskip = 1
+               END IF
+            ELSE IF (ictrl_prec2d .EQ. 1) THEN
+               IF (lqmr .OR.
+     &             MAX(fsqr, fsqz, fsql) .LE. 10.0_dp*ftolv) THEN
+                  ivacskip = 0
+               END IF
+            END IF
 
 !          NOTE: pgc contains correct edge values of r,z,l arrays
 !                convert_sym, convert_asym have been applied to m=1 modes
           
             CALL convert_par(rmnc,zmns,lmns,rmns,zmnc,lmnc,pgc)
 
-!          DO NOT UPDATE THIS WHEN USING PRECONDITIONER: BREAKS TRI-DIAGONAL STRUCTURE
-            IF (ictrl_prec2d.EQ.0 .OR. ictrl_prec2d.EQ.2) THEN
+!  Do not update the magnetic axis during Hessian jogs.
+            IF (ictrl_prec2d .NE. 3) THEN
                raxis_nestor(1:nzeta) = pr1(1:nzeta,1,0)
                zaxis_nestor(1:nzeta) = pz1(1:nzeta,1,0)
 
@@ -288,7 +294,17 @@ C-----------------------------------------------
                   CALL vacuum_par (rmnc, rmns, zmns, zmnc, xm, xn,
      &                             ctor, rbtor, pwint_ns, ns, ivacskip,
      &                             ivac, mnmax, ier_flag, lscreen)
-                  IF (ictrl_prec2d .EQ. 2) bsqvac0 = bsqvac
+                  IF (ictrl_prec2d .EQ. 2) THEN
+                     IF (ALLOCATED(bsqvac0)) THEN
+                        IF (SIZE(bsqvac0) .NE. nznt) THEN
+                           DEALLOCATE(bsqvac0)
+                        END IF
+                     END IF
+                     IF (.NOT. ALLOCATED(bsqvac0)) THEN
+                        ALLOCATE(bsqvac0(nznt))
+                     END IF
+                     bsqvac0 = bsqvac
+                  END IF
                ELSE
                   bsqvac = bsqvac0; ier_flag = 0
                END IF
@@ -469,6 +485,7 @@ C-----------------------------------------------
       USE xstuff
       USE timer_sub
       USE precon2d, ONLY: ictrl_prec2d, lHess_exact, l_edge
+      USE gmres_mod, ONLY: lqmr
       USE vparams, ONLY: twopi
       USE totzsp_mod
       USE tomnsp_mod
@@ -564,7 +581,14 @@ C-----------------------------------------------
       IF (ictrl_prec2d .EQ. 2) THEN
          rcon0(1:nrzt) = rcon(1:nrzt,0)
          zcon0(1:nrzt) = zcon(1:nrzt,0)
-         ALLOCATE(bsqvac0(nznt))
+         IF (ALLOCATED(bsqvac0)) THEN
+            IF (SIZE(bsqvac0) .NE. nznt) THEN
+               DEALLOCATE(bsqvac0)
+            END IF
+         END IF
+         IF (.NOT. ALLOCATED(bsqvac0)) THEN
+            ALLOCATE(bsqvac0(nznt))
+         END IF
       ELSE IF (iter2        .EQ. iter1 .AND.
      &         ivac         .le. 0     .AND.
      &         ictrl_prec2d .EQ. 0) THEN
@@ -642,13 +666,18 @@ C-----------------------------------------------
 !           THEN MUST USE FULL VACUUM CALCULATION TO COMPUTE IT (ivacskip=0)
 !
 !           lHess_exact = .FALSE.
-           IF (ictrl_prec2d .NE. 0) THEN
-              IF (lHess_exact .OR. ictrl_prec2d.EQ.2) THEN        !Accurate Hessian
+           IF (ictrl_prec2d .GE. 2) THEN
+              IF (lHess_exact .OR. ictrl_prec2d .EQ. 2) THEN
                  ivacskip = 0
               ELSE
-                 ivacskip = 1                                     !Fast vacuum calculation used to compute Hessian
+                 ivacskip = 1
               END IF
-           ENDIF
+           ELSE IF (ictrl_prec2d .EQ. 1) THEN
+              IF (lqmr .OR.
+     &            MAX(fsqr, fsqz, fsql) .LE. 10.0_dp*ftolv) THEN
+                 ivacskip = 0
+              END IF
+           END IF
 
 !           NOTE: gc contains correct edge values of r,z,l arrays
 !                 convert_sym, convert_asym have been applied to m=1 modes
@@ -659,9 +688,8 @@ C-----------------------------------------------
      &                          ivacskip, mnmax)
 
 #else
-!           DO NOT UPDATE THIS WHEN USING PRECONDITIONER: BREAKS TRI-DIAGONAL STRUCTURE
-               IF (ictrl_prec2d .EQ. 0 .OR.
-     &             ictrl_prec2d .EQ. 2) THEN
+!  Do not update the magnetic axis during Hessian jogs.
+               IF (ictrl_prec2d .NE. 3) THEN
                   raxis_nestor(1:nzeta) = r1(1:ns*nzeta:ns,0)
                   zaxis_nestor(1:nzeta) = z1(1:ns*nzeta:ns,0)
                END IF

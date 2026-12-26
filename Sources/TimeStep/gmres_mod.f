@@ -153,7 +153,7 @@ C-----------------------------------------------
       SUBROUTINE gmres_fun_par (ier_flag, itype, lscreen)
       USE precon2d, ONLY: ictrl_prec2d, block_precond_par
       USE xstuff
-      USE vmec_main, ONLY: fsqr, fsqz, fsql, ftolv
+      USE vmec_main, ONLY: fsqr, fsqz, fsql, ftolv, irst, zero
       USE gmres_lib, ONLY: gmres_par, gmres_info
 !-----------------------------------------------
 !   D u m m y   A r g u m e n t s
@@ -213,7 +213,10 @@ C-----------------------------------------------
 ! Write warnings to fort.21
       icntl(2) = 0   !21
 ! Save the convergence history in file fort.20
-      icntl(3) = 20
+      icntl(3) = 0
+      IF (grank .EQ. 0) THEN
+         icntl(3) = 20
+      END IF
 ! No preconditioning
       icntl(4) = noPrec
 ! Left preconditioning (doesn't work well with no col-scaling)     
@@ -246,15 +249,23 @@ C-----------------------------------------------
       info = 0
       gi%m=m; gi%icntl=icntl; gi%cntl=cntl; gi%info = info
       gi%ftol = ftolv
+      gi%l_nonlinear = .FALSE.
+      gi%ngmres_type = 1
 
 
-      ALLOCATE(gi%rcounts(nranks),gi%disp(nranks))
+      IF (lactive) THEN
+         ALLOCATE(gi%rcounts(nranks),gi%disp(nranks))
+         gi%rcounts=ntblkrcounts
+         gi%disp=ntblkdisp
+      ELSE
+         ALLOCATE(gi%rcounts(1),gi%disp(1))
+         gi%rcounts=0
+         gi%disp=0
+      END IF
       gi%startglobrow=tlglob
       gi%endglobrow=trglob
       gi%iam=rank
       gi%nprocs=nranks
-      gi%rcounts=ntblkrcounts
-      gi%disp=ntblkdisp
       gi%mblk_size=ntmaxblocksize
 
       gi%my_comm = NS_COMM
@@ -269,65 +280,64 @@ C-----------------------------------------------
       ictrl_prec2d = l
       nfcn = nfcn+1
 
-!STORE INITIAL POINT AND INITIAL FORCE (AT INIT PT)
-!SO DEVIATIONS FROM THEM CAN BE COMPUTED REPEATEDLY
-      CALL CopyLastNtype(pxc, pxsave) 
-      CALL CopyLastNtype(pgc, pxcdot)
-
-!RHS: RETURN RESULT OF SOLVING LINEARIZED A*x = -gc IN XCDOT 
-!     AND IS DISTRIBUTED OVER ALL PROCESSORS
-      CALL CopyLastNtype(pgc, pgc, -one)
-
-      CALL last_ns_par
+!  Store initial point and force so deviations can be computed.
+      IF (lactive) THEN
+         CALL CopyLastNtype(pxc, pxsave)
+         CALL CopyLastNtype(pgc, pxcdot)
+         CALL CopyLastNtype(pgc, pgc, -one)
+         CALL last_ns_par
+      END IF
 
       CALL gmres_par(n, gi, matvec_par, block_precond_par,
      &               getnlforce_par, pxcdot, pgc)
 
-      CALL last_ntype_par
-
-!      ier_flag = gi%info(1)
-!      ictrl_prec2d = 1
-      ier_flag = 0
-      fact = 1;  fact_min = fact
-      fsq_min  = gi%ftol
-      fsqr_min = fsqr; fsqz_min = fsqz; fsql_min = fsql
-
-!     SIMPLE LINESEARCH SCALING SCAN
-
- 1010 FORMAT(1x,'LINE SEARCH - SCAN ||X|| FOR MIN FSQ_NL',/,
-     &       '-------------',/,
-     &       1x,'ITER',7x,'FSQ_NL',10x,'||X||',9x,'MAX|X|')
-     
-      CALL MPI_BCAST(fsq_min, 1, MPI_REAL8, 0, RUNVMEC_COMM_WORLD, 
-     &               MPI_ERR)
-
-      DO m = 1, 5
-         fact = fact*SQRT(0.5_dp)
-         CALL SaxpbyLastNtype(fact, pxcdot, one, pxsave, pxc)
- 
-         CALL funct3d_par(lscreen0, ier_flag_res)
-
-         fsq2 = fsqr+fsqz+fsql
-
-         IF (fsq2 .LT. fsq_min) THEN
-            fsq_min = fsq2
-            fact_min = fact
-            fsqr_min = fsqr; fsqz_min = fsqz; fsql_min = fsql
-            IF (grank .EQ. 0) PRINT 1020, fact, fsq2
-         ELSE
-            EXIT
-         END IF
-      END DO
-
- 1020 FORMAT(2x,'GMRES_FUN, TIME_STEP: ',1p,e10.3, ' FSQ_MIN: ',1pe10.3)
-
-      fsqr = fsqr_min; fsqz = fsqz_min; fsql = fsql_min
-      IF (ictrl_prec2d .EQ. 1) THEN
-         CALL SaxLastNtype(pxcdot,pcol_scale,pxcdot)
+      IF (lactive) THEN
+         CALL last_ntype_par
       END IF
 
-      CALL SaxpbyLastNtype(fact_min, pxcdot, one, pxsave, pxc)
-      CALL COPYLASTNTYPE(pxc, pxsave)
+      ier_flag = 0
+      fact = one
+      fact_min = zero
+      fsq_min = fsqr + fsqz + fsql
+      fsqr_min = fsqr
+      fsqz_min = fsqz
+      fsql_min = fsql
+
+!  Backtracking line search scaling scan.
+      DO m = 1, 8
+         IF (lactive) THEN
+            CALL SaxpbyLastNtype(fact, pxcdot, one, pxsave, pxc)
+            CALL PadSides(pxc)
+         END IF
+
+         CALL funct3d_par(lscreen0, ier_flag_res)
+
+         fsq2 = fsqr + fsqz + fsql
+
+         IF (irst .EQ. 1 .AND. fsq2 .LT. fsq_min) THEN
+            fsq_min = fsq2
+            fact_min = fact
+            fsqr_min = fsqr
+            fsqz_min = fsqz
+            fsql_min = fsql
+         ELSE IF (fact_min .GT. zero) THEN
+            EXIT
+         END IF
+         fact = fact*SQRT(0.5_dp)
+      END DO
+
+      fsqr = fsqr_min
+      fsqz = fsqz_min
+      fsql = fsql_min
+      IF (lactive) THEN
+         IF (ictrl_prec2d .EQ. 1) THEN
+            CALL SaxLastNtype(pxcdot,pcol_scale,pxcdot)
+         END IF
+         CALL SaxpbyLastNtype(fact_min, pxcdot, one, pxsave, pxc)
+         CALL PadSides(pxc)
+         CALL COPYLASTNTYPE(pxc, pxsave)
+         CALL COPYLASTNTYPE(pxc, pxstore)
+      END IF
 
       DEALLOCATE(gi%rcounts,gi%disp)
       LGMRESCALL=.FALSE.
@@ -393,7 +403,7 @@ C-----------------------------------------------
       SUBROUTINE gmres_fun (ier_flag, itype)
       USE precon2d, ONLY: block_precond
       USE xstuff
-      USE vmec_main, ONLY: fsqr, fsqz, fsql, ftolv
+      USE vmec_main, ONLY: fsqr, fsqz, fsql, ftolv, irst, zero
       USE gmres_lib, ONLY: gmres_ser, gmres_info
 !-----------------------------------------------
 !   D u m m y   A r g u m e n t s
@@ -412,6 +422,7 @@ C-----------------------------------------------
      &                              'Beginning GMRES iterations'
       INTEGER, PARAMETER   :: noPrec=0, leftPrec=1, rightPrec=2
 !-----------------------------------------------
+      LGMRESCALL = .TRUE.
       n = neqs
 
 !
@@ -419,9 +430,11 @@ C-----------------------------------------------
 !
       IF (itype == 2) THEN
          CALL gmresr_fun (ier_flag)
+         LGMRESCALL = .FALSE.
          RETURN
       ELSE IF (itype == 3) THEN
          CALL qmr_fun
+         LGMRESCALL = .FALSE.
          RETURN
       END IF
 
@@ -450,7 +463,10 @@ C-----------------------------------------------
 ! Write warnings to fort.21
       icntl(2) = 0   !21
 ! Save the convergence history in file fort.20
-      icntl(3) = 20
+      icntl(3) = 0
+      IF (grank .EQ. 0) THEN
+         icntl(3) = 20
+      END IF
 ! No preconditioning
       icntl(4) = noPrec
 ! Left preconditioning (doesn't work well with no col-scaling)     
@@ -483,6 +499,8 @@ C-----------------------------------------------
       info = 0
       gi%m=m; gi%icntl=icntl; gi%cntl=cntl; gi%info = info
       gi%ftol = ftolv
+      gi%l_nonlinear = .FALSE.
+      gi%ngmres_type = 1
 
 !Store initial gc
       l = ictrl_prec2d
@@ -505,39 +523,41 @@ C-----------------------------------------------
 
 100   CONTINUE
 
-!      ier_flag = gi%info(1)
-!      ictrl_prec2d = 1
       ier_flag = 0
-      fact = 1
-      fact_min = fact
-      fsq_min  = HUGE(fsq_min)
+      fact = one
+      fact_min = zero
+      fsq_min = fsqr + fsqz + fsql
+      fsqr_min = fsqr
+      fsqz_min = fsqz
+      fsql_min = fsql
 
-!     SIMPLE LINESEARCH SCALING SCAN
-      DO m = 1, 5
-
+!  Backtracking line search scaling scan.
+      DO m = 1, 8
          xc(1:n) = xsave(1:n) + fact*xcdot(1:n)
-        
+
          CALL funct3d(lscreen0, ier_flag_res)
 
-         fsq2 = fsqr+fsqz+fsql
+         fsq2 = fsqr + fsqz + fsql
 
-         IF (fsq2 .LT. fsq_min) THEN
+         IF (irst .EQ. 1 .AND. fsq2 .LT. fsq_min) THEN
             fsq_min = fsq2
             fact_min = fact
-            fsqr_min = fsqr; fsqz_min = fsqz; fsql_min = fsql
-         ELSE
+            fsqr_min = fsqr
+            fsqz_min = fsqz
+            fsql_min = fsql
+         ELSE IF (fact_min .GT. zero) THEN
             EXIT
          END IF
-         fact = fact/2._dp
-
+         fact = fact*SQRT(0.5_dp)
       END DO
 
-!      PRINT 1010, fact_min, fsq_min
-! 1010 FORMAT(2x,'GMRES_FUN, TIME_STEP: ',1p,e10.3, ' FSQ_MIN: ',1pe10.3)
-
       xc(1:n) = xsave(1:n) + fact_min*xcdot(1:n)
-      fsqr = fsqr_min; fsqz = fsqz_min; fsql = fsql_min
+      fsqr = fsqr_min
+      fsqz = fsqz_min
+      fsql = fsql_min
       xsave = xc
+      xstore(:n) = xc(:n)
+      LGMRESCALL = .FALSE.
 
       END SUBROUTINE gmres_fun
 

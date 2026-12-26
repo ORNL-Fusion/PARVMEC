@@ -3223,6 +3223,10 @@ SUBROUTINE Finalize( do_mpifinalize )
     DEALLOCATE(selement)
   END IF
 
+  IF (ALLOCATED(OrigDiagElement)) THEN
+    DEALLOCATE(OrigDiagElement)
+  END IF
+
   !-----------------------------------------------------------------------------
 #if defined(MPI_OPT)
   IF ( usebarriers ) THEN
