@@ -19,6 +19,7 @@
 !   D u m m y   A r g u m e n t s
 !C-----------------------------------------------
       INTEGER, INTENT(IN) :: iseq_count
+!>  Deallocation status.
       INTEGER             :: istat
 !      REAL(dp)            :: vseton, vsetoff
 C-----------------------------------------------

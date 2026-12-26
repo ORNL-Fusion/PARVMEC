@@ -13,17 +13,37 @@ C-----------------------------------------------
       LOGICAL, INTENT(in) :: lreset
 
 C-----------------------------------------------
-      IF (ALLOCATED(pshalf))       DEALLOCATE(pshalf)
-      IF (ALLOCATED(psqrts))       DEALLOCATE(psqrts)
-      IF (ALLOCATED(pwint))        DEALLOCATE(pwint)
-      IF (ALLOCATED(pwint_ns))     DEALLOCATE(pwint_ns)
-      IF (ALLOCATED(ireflect_par)) DEALLOCATE(ireflect_par)
-      IF (ALLOCATED(pchip))        DEALLOCATE(pchip)
-      IF (ALLOCATED(pphip))        DEALLOCATE(pphip)
-      IF (ALLOCATED(pfaclam))      DEALLOCATE(pfaclam)
+      IF (ALLOCATED(pshalf)) THEN
+         DEALLOCATE(pshalf)
+      END IF
+      IF (ALLOCATED(psqrts)) THEN
+         DEALLOCATE(psqrts)
+      END IF
+      IF (ALLOCATED(pwint)) THEN
+         DEALLOCATE(pwint)
+      END IF
+      IF (ALLOCATED(pwint_ns)) THEN
+         DEALLOCATE(pwint_ns)
+      END IF
+      IF (ALLOCATED(ireflect_par)) THEN
+         DEALLOCATE(ireflect_par)
+      END IF
+      IF (ALLOCATED(pchip)) THEN
+         DEALLOCATE(pchip)
+      END IF
+      IF (ALLOCATED(pphip)) THEN
+         DEALLOCATE(pphip)
+      END IF
+      IF (ALLOCATED(pfaclam)) THEN
+         DEALLOCATE(pfaclam)
+      END IF
 
-      IF (ALLOCATED(pxc)     .and. lreset) DEALLOCATE(pxc)
-      IF (ALLOCATED(pscalxc) .and. lreset) DEALLOCATE (pscalxc)
+      IF (ALLOCATED(pxc) .and. lreset) THEN
+         DEALLOCATE(pxc)
+      END IF
+      IF (ALLOCATED(pscalxc) .and. lreset) THEN
+         DEALLOCATE(pscalxc)
+      END IF
 
       IF (ALLOCATED(pxstore))    DEALLOCATE (pxstore)
       IF (ALLOCATED(pxcdot))     DEALLOCATE (pxcdot)

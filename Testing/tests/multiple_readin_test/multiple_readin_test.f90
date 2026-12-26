@@ -30,13 +30,16 @@
       END INTERFACE
 
 !  Local Variables
+!>  Reverse-communication control vector passed to runvmec.
       INTEGER, DIMENSION(5) :: ictrl
+!>  Duplicated MPI communicator passed to runvmec.
       INTEGER               :: rvc_comm
 
 !  Local Parameters
-      INTEGER, PARAMETER    :: full_flags = restart_flag + readin_flag         &
-                                          + timestep_flag + output_flag        &
-                                          + cleanup_flag + reset_jacdt_flag
+!>  Control flag mask running a full readin, solve, output, and cleanup cycle.
+      INTEGER, PARAMETER    :: full_flags = restart_flag + readin_flag +       &
+                                            timestep_flag + output_flag +      &
+                                            cleanup_flag + reset_jacdt_flag
 
 !  Start of executable code
       CALL MyEnvVariables

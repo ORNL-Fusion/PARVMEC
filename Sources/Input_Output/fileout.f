@@ -326,7 +326,9 @@ C-----------------------------------------------
      &              cosu, sinv, cosv, sinui, cosui, cmns, csign, sinu1,
      &              cosu1, sinv1, cosv1, imirr, xmpot, xnpot,
      &              stat=istat1)
-         IF (istat1 .ne. 0) PRINT *, Warning // "#3"
+         IF (istat1 .ne. 0) THEN
+            PRINT *, Warning // "#3"
+         END IF
       END IF
       IF (ALLOCATED(sinmni)) THEN
          DEALLOCATE(sinmni, cosmni, stat=istat1)
