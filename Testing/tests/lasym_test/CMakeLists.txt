@@ -95,7 +95,7 @@ set_tests_properties (vmec_asym_check_bsupvmnc_test
                       PROPERTIES
                       DEPENDS "vmec_sym_test;vmec_asym_test")
 add_test (NAME    vmec_asym_check_buco_test
-          COMMAND $<TARGET_PROPERTY:xnetcdf_diff,BINARY_DIR>/xnetcdf_diff -netcdf_file1=wout_test_sym.vmec.nc -netcdf_file2=wout_test_asym.vmec.nc -quantity=buco -tol=4.4E-18)
+          COMMAND $<TARGET_PROPERTY:xnetcdf_diff,BINARY_DIR>/xnetcdf_diff -netcdf_file1=wout_test_sym.vmec.nc -netcdf_file2=wout_test_asym.vmec.nc -quantity=buco -tol=1.0E-17)
 set_tests_properties (vmec_asym_check_buco_test
                       PROPERTIES
                       DEPENDS "vmec_sym_test;vmec_asym_test")
@@ -190,7 +190,7 @@ set_tests_properties (vmec_asym_check_jcuru_test
                       PROPERTIES
                       DEPENDS "vmec_sym_test;vmec_asym_test")
 add_test (NAME    vmec_asym_check_jcurv_test
-          COMMAND $<TARGET_PROPERTY:xnetcdf_diff,BINARY_DIR>/xnetcdf_diff -netcdf_file1=wout_test_sym.vmec.nc -netcdf_file2=wout_test_asym.vmec.nc -quantity=jcurv -tol=7.8E-11)
+          COMMAND $<TARGET_PROPERTY:xnetcdf_diff,BINARY_DIR>/xnetcdf_diff -netcdf_file1=wout_test_sym.vmec.nc -netcdf_file2=wout_test_asym.vmec.nc -quantity=jcurv -tol=2.0E-10)
 set_tests_properties (vmec_asym_check_jcurv_test
                       PROPERTIES
                       DEPENDS "vmec_sym_test;vmec_asym_test")

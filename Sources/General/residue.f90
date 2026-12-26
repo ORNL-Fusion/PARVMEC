@@ -167,44 +167,34 @@
 
       END SUBROUTINE residue_par
 
-      SUBROUTINE constrain_m1_par(gcr, gcz)
-      USE vmec_main
-      USE parallel_include_module
-      USE precon2d, ONLY: ictrl_prec2d
+!-------------------------------------------------------------------------------
+!>  @brief Apply the m = 1 polar constraint to the parallel R and Z forces.
+!>
+!>  Rotates the m = 1 force pair into the sum and difference directions of the
+!>  internal representation and zeroes the difference component so that the
+!>  polar constraint holds throughout the iterations.
+!>
+!>  @param[in,out] gcr Radial force for the m = 1 mode.
+!>  @param[in,out] gcz Vertical force for the m = 1 mode.
+!-------------------------------------------------------------------------------
+      PURE SUBROUTINE constrain_m1_par(gcr, gcz)
+      USE vmec_main, ONLY: dp, ntor, ns, lconm1, osqrt2
+      USE parallel_include_module, ONLY: tlglob, trglob
+
       IMPLICIT NONE
-!-----------------------------------------------
-!   D u m m y   A r g u m e n t s
-!-----------------------------------------------
-      REAL(dp), DIMENSION(0:ntor,ns), INTENT(INOUT) :: gcr, gcz
-!-----------------------------------------------
-!   L o c a l   P a r a m e t e r s
-!-----------------------------------------------
-      REAL(dp), PARAMETER :: FThreshold = 1.E-6_dp
-      REAL(dp), ALLOCATABLE, DIMENSION(:,:) :: temp
-!-----------------------------------------------
-!
-!     COMPUTE INTERNAL gr, gz
-!     NOTE: internal gz => 0 for both values of lconm1 (although gz is different)
-!     FOR lconm1=T, gcr(internal) = gcr+gcz, gcz(internal) = gcr-gcz->0
-!
-      ALLOCATE(temp(0:ntor,ns))
+
+!  Declare Arguments
+      REAL(dp), DIMENSION(0:ntor,ns), INTENT(INOUT) :: gcr
+      REAL(dp), DIMENSION(0:ntor,ns), INTENT(INOUT) :: gcz
+
+!  Start of executable code
       IF (lconm1) THEN
-         temp(:,tlglob:trglob) = gcr(:,tlglob:trglob)
          gcr(:,tlglob:trglob) = osqrt2*(gcr(:,tlglob:trglob) +                 &
                                         gcz(:,tlglob:trglob))
-         gcz(:,tlglob:trglob) = osqrt2*(temp(:,tlglob:trglob) -                &
-                                        gcz(:,tlglob:trglob))
-      END IF
-
-!v8.50: ADD iter2<2 so reset=<WOUT_FILE> works
-      IF (fsqz         .LT. FThreshold .OR.                                    &
-     &    iter2        .LT. 2          .OR.                                    &
-     &    ictrl_prec2d .NE. 0) THEN
          gcz(:,tlglob:trglob) = 0
       END IF
- 
-      DEALLOCATE(temp)
-      END SUBROUTINE constrain_m1_par
+
+      END SUBROUTINE
 
       SUBROUTINE scale_m1_par(gcr, gcz)
       USE vmec_main
@@ -415,39 +405,32 @@
 
       END SUBROUTINE residue
 
-      SUBROUTINE constrain_m1(gcr, gcz)
-      USE vmec_main
-      USE precon2d, ONLY: ictrl_prec2d
-      IMPLICIT NONE
-!-----------------------------------------------
-!   D u m m y   A r g u m e n t s
-!-----------------------------------------------
-      REAL(dp), DIMENSION(ns,0:ntor), INTENT(INOUT) :: gcr, gcz
-!-----------------------------------------------
-!   L o c a l   P a r a m e t e r s
-!-----------------------------------------------
-      REAL(dp), PARAMETER :: FThreshold = 1.E-6_dp
-      REAL(dp) :: temp(ns,0:ntor)
-!-----------------------------------------------
-!
-!     COMPUTE INTERNAL gr, gz
-!     NOTE: internal gz => 0 for both values of lconm1 (although gz is different)
-!     FOR lconm1=T, gcr(internal) = gcr+gcz, gcz(internal) = gcr-gcz->0
-!
-      IF (lconm1) THEN
-         temp = gcr
-         gcr = osqrt2*(gcr + gcz)
-         gcz = osqrt2*(temp - gcz)
-      END IF
+!-------------------------------------------------------------------------------
+!>  @brief Apply the m = 1 polar constraint to the serial R and Z forces.
+!>
+!>  Rotates the m = 1 force pair into the sum and difference directions of the
+!>  internal representation and zeroes the difference component so that the
+!>  polar constraint holds throughout the iterations.
+!>
+!>  @param[in,out] gcr Radial force for the m = 1 mode.
+!>  @param[in,out] gcz Vertical force for the m = 1 mode.
+!-------------------------------------------------------------------------------
+      PURE SUBROUTINE constrain_m1(gcr, gcz)
+      USE vmec_main, ONLY: dp, ns, ntor, lconm1, osqrt2
 
-!v8.50: ADD iter2<2 so reset=<WOUT_FILE> works
-      IF (fsqz  .LT. FThreshold .OR.                                           &
-     &    iter2 .LT. 2          .OR.                                           &
-     &    ictrl_prec2d .NE. 0) THEN
+      IMPLICIT NONE
+
+!  Declare Arguments
+      REAL(dp), DIMENSION(ns,0:ntor), INTENT(INOUT) :: gcr
+      REAL(dp), DIMENSION(ns,0:ntor), INTENT(INOUT) :: gcz
+
+!  Start of executable code
+      IF (lconm1) THEN
+         gcr = osqrt2*(gcr + gcz)
          gcz = 0
       END IF
- 
-      END SUBROUTINE constrain_m1
+
+      END SUBROUTINE
 
       SUBROUTINE scale_m1(gcr, gcz)
       USE vmec_main
