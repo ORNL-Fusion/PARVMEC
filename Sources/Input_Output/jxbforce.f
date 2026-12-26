@@ -184,18 +184,18 @@
 
       nznt1 = nzeta*ntheta2
       ALLOCATE (avforce(ns),aminfor(ns),amaxfor(ns))
-      ALLOCATE (bdotk(ns,nznt), bsubuv(ns,nznt),
-     1          bsubvu(ns,nznt), kperpu(nznt), kperpv(nznt),
-     2          sqgb2(nznt), brhomn(0:mnyq,-nnyq:nnyq,0:1),kp2(nznt),
-     3          jxb(nznt), jxb2(nznt), bsupu1(nznt),
-     3          bsubua(nznt1,0:1), bsubva(nznt1,0:1),
-     4          bsupv1(nznt), bsubu1(nznt), bsubv1(nznt),
-     5          bsubsmn(ns,0:mnyq,-nnyq:nnyq,0:1),
-     6          bsubs_s(nznt), bsubs_a(nznt), sqrtg(nznt),
-     6          bsubs_filt_s(nznt1), bsubs_filt_a(nznt1),
-     6          dbsubu_ds(ns,nznt), dbsubv_ds(ns,nznt),
-     7          bsubu_s(nznt1,0:1), bsubu_a(nznt1,0:1),
-     8          bsubv_s(nznt1,0:1), bsubv_a(nznt1,0:1), stat=j)
+      ALLOCATE(bdotk(ns,nznt), bsubuv(ns,nznt),
+     &         bsubvu(ns,nznt), kperpu(nznt), kperpv(nznt),
+     &         sqgb2(nznt), brhomn(0:mnyq,-nnyq:nnyq,0:1), kp2(nznt),
+     &         jxb(nznt), jxb2(nznt), bsupu1(nznt),
+     &         bsubua(nznt1,0:1), bsubva(nznt1,0:1),
+     &         bsupv1(nznt), bsubu1(nznt), bsubv1(nznt),
+     &         bsubsmn(ns,0:mnyq,-nnyq:nnyq,0:1),
+     &         bsubs_s(nznt), bsubs_a(nznt), sqrtg(nznt),
+     &         bsubs_filt_s(nznt1), bsubs_filt_a(nznt1),
+     &         dbsubu_ds(ns,nznt), dbsubv_ds(ns,nznt),
+     &         bsubu_s(nznt1,0:1), bsubu_a(nznt1,0:1),
+     &         bsubv_s(nznt1,0:1), bsubv_a(nznt1,0:1), stat=j)
       IF (j .ne. 0) STOP 'Allocation error in jxbforce'
 
 !
@@ -293,9 +293,9 @@
      1                  tcos2*bsubumn2
                      bsubva(lk,0) = bsubva(lk,0) + tcos1*bsubvmn1 +
      1                  tcos2*bsubvmn2
-                     bsubs_filt_s(lk) = bsubs_filt_s(lk)
-     &                                + sinmu(j,m)*cosnv(k,n)*bsubsmn1
-     &                                + cosmu(j,m)*sinnv(k,n)*bsubsmn2
+                     bsubs_filt_s(lk) = bsubs_filt_s(lk) +
+     &                                  sinmu(j,m)*cosnv(k,n)*bsubsmn1 +
+     &                                  cosmu(j,m)*sinnv(k,n)*bsubsmn2
 
                      tcosm1 = cosmum(j,m)*cosnv(k,n)
                      tcosm2 = sinmum(j,m)*sinnv(k,n)
@@ -319,8 +319,8 @@
      1                  tsin2*bsubumn4
                      bsubva(lk,1) = bsubva(lk,1) + tsin1*bsubvmn3 +
      1                  tsin2*bsubvmn4
-                     bsubs_filt_a(lk) = bsubs_filt_a(lk)
-     &                                + tcos1*bsubsmn3 + tcos2*bsubsmn4
+                     bsubs_filt_a(lk) = bsubs_filt_a(lk) +
+     &                                  tcos1*bsubsmn3 + tcos2*bsubsmn4
 
                      tsinm1 = sinmum(j,m)*cosnv(k,n)
                      tsinm2 = cosmum(j,m)*sinnv(k,n)
@@ -419,9 +419,9 @@
      1    + bsupu(js+1,:)*gsqrt(js+1,:))
          bsupv1(:) = p5*(bsupv(js,:)*gsqrt(js,:)
      1    + bsupv(js+1,:)*gsqrt(js+1,:))
-         brho(js,:) = bsupu1(:)*dbsubu_ds(js,:)
-     &              + bsupv1(:)*dbsubv_ds(js,:)
-     &              + (pres(js+1) - pres(js))*ohs*jxb(:)
+         brho(js,:) = bsupu1(:)*dbsubu_ds(js,:) +
+     &                bsupv1(:)*dbsubv_ds(js,:) +
+     &                (pres(js+1) - pres(js))*ohs*jxb(:)
 #ifdef _ANIMEC
 !WAC Last two lines of brho contain hot particle parallel pressure gradients
      4   + ohs*((pres(js+1)*phot(js+1) - pres(js)*phot(js)) * pp2(js,:)
@@ -892,73 +892,77 @@ C                 lu (js,lz,lt ) =  lt
       IMPLICIT NONE
 
 !  Declare Arguments
-      INTEGER, INTENT(in) :: nzeta
-      INTEGER, INTENT(in) :: ntheta1
-      INTEGER, INTENT(in) :: ntheta2
-      INTEGER, INTENT(in) :: ntheta3
-      LOGICAL, INTENT(in) :: lasym
       REAL(rprec), DIMENSION(nzeta*ntheta3), INTENT(in)  :: bsubs_in
       REAL(rprec), DIMENSION(nzeta*ntheta3), INTENT(in)  :: bsubs_out
       REAL(rprec), INTENT(in)                            :: sh0
       REAL(rprec), INTENT(in)                            :: sh1
       REAL(rprec), INTENT(in)                            :: sf
+      INTEGER, INTENT(in)                                :: nzeta
+      INTEGER, INTENT(in)                                :: ntheta1
+      INTEGER, INTENT(in)                                :: ntheta2
+      INTEGER, INTENT(in)                                :: ntheta3
+      LOGICAL, INTENT(in)                                :: lasym
       REAL(rprec), DIMENSION(nzeta*ntheta3), INTENT(out) :: bsubs_full
 
 !  Local Variables
 !>  Poloidal grid index.
-      INTEGER     :: j
+      INTEGER                :: j
 !>  Poloidal grid index shifted by pi (or reflected under symmetry).
-      INTEGER     :: j_sh
+      INTEGER                :: j_sh
 !>  Toroidal grid index.
-      INTEGER     :: k
-!>  Toroidal grid index at the shifted or reflected point.
-      INTEGER     :: k_sh
+      INTEGER                :: k
+!>  Toroidal grid index at the reflected point.
+      INTEGER                :: k_sh
 !>  Combined angular index of (k, j).
-      INTEGER     :: lk
-!>  Combined angular index of (k_sh, j_sh).
-      INTEGER     :: lk_sh
-!>  Parity factor mapping the stored partner point to (u + pi, v).
-      REAL(rprec) :: psign
+      INTEGER                :: lk
+!>  Combined angular index of the shifted or reflected point.
+      INTEGER                :: lk_sh
 !>  Odd-m part of B_s on the inner half-grid surface.
-      REAL(rprec) :: odd_in
+      REAL(rprec)            :: odd_in
 !>  Odd-m part of B_s on the outer half-grid surface.
-      REAL(rprec) :: odd_out
+      REAL(rprec)            :: odd_out
 !>  Even-m part of B_s on the inner half-grid surface.
-      REAL(rprec) :: even_in
+      REAL(rprec)            :: even_in
 !>  Even-m part of B_s on the outer half-grid surface.
-      REAL(rprec) :: even_out
+      REAL(rprec)            :: even_out
 
 !  Local Parameters
+!>  One half.
       REAL(rprec), PARAMETER :: p5 = 0.5_dp
-      REAL(rprec), PARAMETER :: one = 1.0_dp
 
 !  Start of executable code
-      DO j = 1, ntheta3
-         IF (lasym) THEN
+      IF (lasym) THEN
+         DO j = 1, ntheta3
             j_sh = MOD(j - 1 + ntheta1/2, ntheta1) + 1
-         ELSE
-            j_sh = ntheta2 + 1 - j
-         END IF
-         DO k = 1, nzeta
-            IF (lasym) THEN
-               k_sh = k
-               psign = one
-            ELSE
-               k_sh = MOD(nzeta + 1 - k, nzeta) + 1
-               psign = -one
-            END IF
-            lk = k + nzeta*(j - 1)
-            lk_sh = k_sh + nzeta*(j_sh - 1)
-            odd_in = p5*(bsubs_in(lk) - psign*bsubs_in(lk_sh))
-            odd_out = p5*(bsubs_out(lk) - psign*bsubs_out(lk_sh))
-            even_in = bsubs_in(lk) - odd_in
-            even_out = bsubs_out(lk) - odd_out
-            bsubs_full(lk) = p5*(even_in + even_out)
-     &                     + p5*(sh0*odd_in + sh1*odd_out)/sf
+            DO k = 1, nzeta
+               lk = k + nzeta*(j - 1)
+               lk_sh = k + nzeta*(j_sh - 1)
+               odd_in = p5*(bsubs_in(lk) - bsubs_in(lk_sh))
+               odd_out = p5*(bsubs_out(lk) - bsubs_out(lk_sh))
+               even_in = bsubs_in(lk) - odd_in
+               even_out = bsubs_out(lk) - odd_out
+               bsubs_full(lk) = p5*(even_in + even_out) +
+     &                          p5*(sh0*odd_in + sh1*odd_out)/sf
+            END DO
          END DO
-      END DO
+      ELSE
+         DO j = 1, ntheta3
+            j_sh = ntheta2 + 1 - j
+            DO k = 1, nzeta
+               k_sh = MOD(nzeta + 1 - k, nzeta) + 1
+               lk = k + nzeta*(j - 1)
+               lk_sh = k_sh + nzeta*(j_sh - 1)
+               odd_in = p5*(bsubs_in(lk) + bsubs_in(lk_sh))
+               odd_out = p5*(bsubs_out(lk) + bsubs_out(lk_sh))
+               even_in = bsubs_in(lk) - odd_in
+               even_out = bsubs_out(lk) - odd_out
+               bsubs_full(lk) = p5*(even_in + even_out) +
+     &                          p5*(sh0*odd_in + sh1*odd_out)/sf
+            END DO
+         END DO
+      END IF
 
-      END SUBROUTINE bsubs_half_to_full
+      END SUBROUTINE
 
 !-------------------------------------------------------------------------------
 !>  @brief Differentiate a half-grid covariant B component onto the full grid.
@@ -988,74 +992,87 @@ C                 lu (js,lz,lt ) =  lt
       IMPLICIT NONE
 
 !  Declare Arguments
-      INTEGER, INTENT(in) :: nzeta
-      INTEGER, INTENT(in) :: ntheta1
-      INTEGER, INTENT(in) :: ntheta2
-      INTEGER, INTENT(in) :: ntheta3
-      LOGICAL, INTENT(in) :: lasym
       REAL(rprec), DIMENSION(nzeta*ntheta3), INTENT(in)  :: bsub_in
       REAL(rprec), DIMENSION(nzeta*ntheta3), INTENT(in)  :: bsub_out
       REAL(rprec), INTENT(in)                            :: sh0
       REAL(rprec), INTENT(in)                            :: sh1
       REAL(rprec), INTENT(in)                            :: sf
       REAL(rprec), INTENT(in)                            :: ohs
+      INTEGER, INTENT(in)                                :: nzeta
+      INTEGER, INTENT(in)                                :: ntheta1
+      INTEGER, INTENT(in)                                :: ntheta2
+      INTEGER, INTENT(in)                                :: ntheta3
+      LOGICAL, INTENT(in)                                :: lasym
       REAL(rprec), DIMENSION(nzeta*ntheta3), INTENT(out) :: dbsub_ds
 
 !  Local Variables
 !>  Poloidal grid index.
-      INTEGER     :: j
+      INTEGER                :: j
 !>  Poloidal grid index shifted by pi (or reflected under symmetry).
-      INTEGER     :: j_sh
+      INTEGER                :: j_sh
 !>  Toroidal grid index.
-      INTEGER     :: k
-!>  Toroidal grid index at the shifted or reflected point.
-      INTEGER     :: k_sh
+      INTEGER                :: k
+!>  Toroidal grid index at the reflected point.
+      INTEGER                :: k_sh
 !>  Combined angular index of (k, j).
-      INTEGER     :: lk
-!>  Combined angular index of (k_sh, j_sh).
-      INTEGER     :: lk_sh
+      INTEGER                :: lk
+!>  Combined angular index of the shifted or reflected point.
+      INTEGER                :: lk_sh
 !>  Odd-m part on the inner half-grid surface.
-      REAL(rprec) :: odd_in
+      REAL(rprec)            :: odd_in
 !>  Odd-m part on the outer half-grid surface.
-      REAL(rprec) :: odd_out
+      REAL(rprec)            :: odd_out
 !>  Even-m part on the inner half-grid surface.
-      REAL(rprec) :: even_in
+      REAL(rprec)            :: even_in
 !>  Even-m part on the outer half-grid surface.
-      REAL(rprec) :: even_out
+      REAL(rprec)            :: even_out
 !>  Regularized odd-m quotient odd_in/sh0.
-      REAL(rprec) :: q_in
+      REAL(rprec)            :: q_in
 !>  Regularized odd-m quotient odd_out/sh1.
-      REAL(rprec) :: q_out
+      REAL(rprec)            :: q_out
 
 !  Local Parameters
+!>  One half.
       REAL(rprec), PARAMETER :: p5 = 0.5_dp
+!>  One quarter.
       REAL(rprec), PARAMETER :: p25 = 0.25_dp
 
 !  Start of executable code
-      DO j = 1, ntheta3
-         IF (lasym) THEN
+      IF (lasym) THEN
+         DO j = 1, ntheta3
             j_sh = MOD(j - 1 + ntheta1/2, ntheta1) + 1
-         ELSE
-            j_sh = ntheta2 + 1 - j
-         END IF
-         DO k = 1, nzeta
-            IF (lasym) THEN
-               k_sh = k
-            ELSE
-               k_sh = MOD(nzeta + 1 - k, nzeta) + 1
-            END IF
-            lk = k + nzeta*(j - 1)
-            lk_sh = k_sh + nzeta*(j_sh - 1)
-            odd_in = p5*(bsub_in(lk) - bsub_in(lk_sh))
-            odd_out = p5*(bsub_out(lk) - bsub_out(lk_sh))
-            even_in = bsub_in(lk) - odd_in
-            even_out = bsub_out(lk) - odd_out
-            q_in = odd_in/sh0
-            q_out = odd_out/sh1
-            dbsub_ds(lk) = ohs*(even_out - even_in)
-     &                   + ohs*(q_out - q_in)*sf
-     &                   + p25*(q_in + q_out)/sf
+            DO k = 1, nzeta
+               lk = k + nzeta*(j - 1)
+               lk_sh = k + nzeta*(j_sh - 1)
+               odd_in = p5*(bsub_in(lk) - bsub_in(lk_sh))
+               odd_out = p5*(bsub_out(lk) - bsub_out(lk_sh))
+               even_in = bsub_in(lk) - odd_in
+               even_out = bsub_out(lk) - odd_out
+               q_in = odd_in/sh0
+               q_out = odd_out/sh1
+               dbsub_ds(lk) = ohs*(even_out - even_in) +
+     &                        ohs*(q_out - q_in)*sf +
+     &                        p25*(q_in + q_out)/sf
+            END DO
          END DO
-      END DO
+      ELSE
+         DO j = 1, ntheta3
+            j_sh = ntheta2 + 1 - j
+            DO k = 1, nzeta
+               k_sh = MOD(nzeta + 1 - k, nzeta) + 1
+               lk = k + nzeta*(j - 1)
+               lk_sh = k_sh + nzeta*(j_sh - 1)
+               odd_in = p5*(bsub_in(lk) - bsub_in(lk_sh))
+               odd_out = p5*(bsub_out(lk) - bsub_out(lk_sh))
+               even_in = bsub_in(lk) - odd_in
+               even_out = bsub_out(lk) - odd_out
+               q_in = odd_in/sh0
+               q_out = odd_out/sh1
+               dbsub_ds(lk) = ohs*(even_out - even_in) +
+     &                        ohs*(q_out - q_in)*sf +
+     &                        p25*(q_in + q_out)/sf
+            END DO
+         END DO
+      END IF
 
-      END SUBROUTINE bsub_radial_deriv
+      END SUBROUTINE
